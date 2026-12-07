@@ -1,162 +1,199 @@
 # SpecFence
 
-**The decisions your team already made, enforced against the code an agent just wrote.**
+**Checks agent-written code against the decisions your team already wrote down.**
 
 SpecFence is an Atlassian Forge app for Jira and Confluence. It compiles the architecture
 decisions, blocking prerequisites and goal commitments that live *outside* your repository into
-typed, hashable invariants — then deterministically verifies a proposed change against them and
-returns `PASS`, `WARN` or `FAIL` with the exact document that says so.
+typed, hashable rules (invariants). It then checks a proposed change against them
+deterministically and returns `PASS`, `WARN` or `FAIL`, citing the document behind each rule.
 
-It runs on two surfaces at once: a Jira issue panel that anyone can open, and four MCP tools
-that Claude Code, Cursor or Codex can call before they mark a ticket done.
+It is built for two surfaces: a Jira issue panel, and four tools exposed through Atlassian's
+MCP server (`rovo:mcp`) that a coding agent's MCP client can call before it marks a ticket
+done. The same tools back a Rovo agent and a Rovo skill.
 
-- **Runs on Atlassian.** Zero `remotes`, zero `permissions.external.fetch`, zero external
-  model calls. `eval.sh` fails the build if that ever changes.
-- **Zero Forge LLM cost.** There is no model in the verdict. Rules are compiled and evaluated
-  deterministically, which is also why verdicts are reproducible months later.
-- **Nothing to install.** No npm dependencies. `npm test` and `./eval.sh` run offline on Node 22+.
+- **No model in the verdict.** Rules are compiled and evaluated by plain TypeScript, so the
+  same change and context always produce the same result, at no Forge LLM cost.
+- **No remotes, no external fetch.** The manifest declares no `remotes` and no
+  `permissions.external`, and `scripts/check-no-egress.ts` fails the build if either appears.
+  This is designed to qualify for Atlassian's *Runs on Atlassian* programme. Eligibility is
+  confirmed by `forge eligibility` after deploy, which has not been run yet.
+- **Offline test harness.** `npm test` and `./eval.sh` need Node 22.6+ and nothing else.
+
+## Status (2026-12-07)
+
+| Part | State |
+| --- | --- |
+| Deterministic core (`src/core/`) | Done. 133 offline tests pass; `./eval.sh` 15/15. |
+| Offline panel (`npm run serve:demo`) | Works, with fixture data only. |
+| Forge deployment | **Not deployed yet.** Needs the owner's Atlassian developer site. |
+| Live Jira/Confluence/Teamwork Graph reads | Written, **not yet run on a site**, with known fixes outstanding (`docs/JUDGE-REPORT.md` R1, R5). |
+| In-product UI redesign | Specified in `DESIGN.md`, not yet built. |
+
+Everything below describes what the code does today unless it says otherwise.
 
 ---
 
-## The problem this actually solves
+## The problem
 
-In 2026 a large share of pull requests are authored by coding agents that read the ticket and
-the repository, but not the ADR that says *why* the repository looks like that. The agent ships
-something that passes every unit test and quietly violates a decision made eighteen months ago:
+Coding agents read the ticket and the repository. They don't read the ADR that explains why
+the repository looks the way it does. So they can ship something that passes every unit test
+and still breaks a decision the team made a year ago.
+
+The bundled sample ("Vaultline Payments", fictional) shows four of these:
 
 | What the agent does | What was recorded | What SpecFence reports |
 | --- | --- | --- |
-| Swaps SHA-256 for MD5 | ADR-AUTH-03 forbids weak hash primitives | `FAIL INV-AUTH-01` — blocker, cites the ADR |
-| Ships toward an at-risk goal with no rollback plan | Teamwork Graph says the PCI goal is at-risk | `FAIL INV-GOAL-01` — blocker |
-| Reuses last quarter's security approval | ADR review cadence is 21 days | `FAIL INV-OWN-01` — 24.2d old, limit 21d |
-| Adds the `md5` package "because it's shorter" | ADR-AUTH-03 deny list, with reasons | `FAIL INV-AUTH-02` |
+| Swaps SHA-256 for MD5 | ADR-AUTH-03 forbids weak hash primitives | `FAIL INV-AUTH-01`, blocker, cites the ADR |
+| Ships toward an at-risk goal with no rollback plan | The PCI cutover goal is *at risk* | `FAIL INV-GOAL-01`, blocker |
+| Reuses an old security approval | Security team review cadence is 21 days | `FAIL INV-OWN-01`, 24.2 days old, limit 21 |
+| Adds the `md5` package | ADR-AUTH-03 dependency deny list | `FAIL INV-AUTH-02` (sabotage case) |
 
-None of those are style opinions. Each is a machine-checkable consequence of a document a human
-already signed off on.
+None of these are style opinions. Each is a machine-checkable consequence of a document a
+person already signed off.
 
-## What makes it more than a wrapper
+## How it works
 
-**The rules are compiled, not typed in.** `src/core/compiler.ts` reads ADF from Confluence
-metadata tables, `specfence` policy blocks, task lists, Jira links, and Teamwork Graph goals and
-team ownership. Five derivation paths, one authority order, every rule traceable to a citation.
+**Rules are compiled, not typed into SpecFence.** `src/core/compiler.ts` derives rules from
+five sources: `specfence` policy blocks in Confluence ADF, unchecked review-checklist items, Jira
+blocking links, Teamwork Graph goal status, and team review cadence. Authored rules override
+derived ones. A rule from a superseded ADR version is retired and reported, not silently
+dropped.
 
-**The verifier is falsifiable.** A verifier that always says `PASS` is indistinguishable from no
-verifier. `src/core/sabotage.ts` injects 21 realistic violations into the live rule set and
-requires the real verifier to catch every one — with attribution to the targeted rule, plus three
-control cases that must stay green and a trap case proving a retired ADR rule does not fire.
+**Nine rule kinds, one evaluator each** (`src/core/verifier.ts`): forbidden pattern,
+forbidden dependency, required link, doc freshness, goal alignment, checklist coverage,
+required artifact, ownership approval, change scope. Each check returns evidence a person
+can re-derive by hand.
+
+**The verifier tests itself.** `src/core/sabotage.ts` injects 21 realistic violations into the
+current rule set and requires the real verifier to catch each one *and* attribute it to the
+targeted rule. Controls must stay green, and a trap case checks that a retired ADR rule doesn't
+fire. On the sample rule set:
 
 ```
-100% · 21/21 violations caught · 0 false passes · 3/3 controls clean · 100% rule coverage
+21/21 violations caught · 0 false passes · 3/3 controls clean · 100% rule coverage
 ```
 
-**Verdicts are receipts, not screenshots.** Each verdict is stored as a hash-chained receipt. Edit
-an older receipt and every later hash breaks; `scripts/check-receipts.ts` forges three separate
-attacks and requires the chain to name the exact broken link.
+**Verdicts are hash-chained receipts** (`src/core/receipt.ts`). Editing an earlier receipt
+breaks every later hash. `scripts/check-receipts.ts` runs three tampering attacks and requires
+the chain to name the exact broken link.
 
-**Determinism is a build gate.** `scripts/check-determinism.ts` compiles the same context twice,
-permutes every collection in the proposal, and requires byte-identical check results. This caught a
-real ordering bug during development: evidence arrays followed proposal order until normalisation
-moved to the verifier boundary.
+**Determinism is a build gate.** `scripts/check-determinism.ts` compiles the same context
+twice, permutes every collection in the proposal, and requires byte-identical results. It
+caught a real ordering bug during development.
 
-## How a judge sees it in 60 seconds
+## Forge surfaces (`manifest.yml`)
 
-1. Open the seeded `PAY-4` issue. The panel opens on the **agent's draft** and shows `FAIL` with
-   three independent findings from three different rule kinds.
-2. Switch to **Compliant fix**: the same change, same rules, `PASS`. The rules are not
-   anti-agent; they are anti-regression.
-3. Press **Run test**. The sabotage sweep reports 21/21 caught, 0 false passes, 100% rule coverage.
-4. Open Rovo Chat, ask *"Does this diff violate any of our ADRs?"* — the `SpecFence Gatekeeper`
-   agent calls the same tools and cites the same rules.
-5. In a terminal, the same tools are available over MCP via `skill.md`.
+| Module | Purpose |
+| --- | --- |
+| `jira:issuePanel` | SpecFence panel on each issue |
+| `confluence:contentBylineItem` | Rules a page contributes (spec in `DESIGN.md` §7; not yet separate from the issue panel) |
+| `rovo:agent` *SpecFence Gatekeeper* | Rovo Chat agent using the actions below |
+| `rovo:skill` `spec-verification` | Reusable skill (`skills/spec-verification/SKILL.md`) |
+| `rovo:mcp` | Exposes `get-decision-context`, `verify-change-invariants`, `run-sabotage-check`, `record-verification-receipt` |
+| `action` ×5 | The four tools above, plus `seed-demo-workspace` |
+| `trigger` | Recompiles context on page/issue update |
+
+`skill.md` is an open-source skill file for third-party MCP clients, with the connect steps.
 
 ## Repository map
 
 ```
-manifest.yml                 Forge manifest — rovo:agent, rovo:skill, rovo:mcp, action, UI modules
-skill.md                     Open-source MCP skill for Claude Code / Cursor / Codex
-skills/spec-verification/    SKILL.md consumed by the rovo:skill module
+manifest.yml                 Forge manifest
+skill.md                     MCP skill file for third-party agents
+skills/spec-verification/    SKILL.md for the rovo:skill module
 prompts/gatekeeper.txt       Rovo agent prompt (resource, not inline)
+DESIGN.md                    In-product UI spec (Fence Line, states, resolver contract)
+docs/DEMO.md                 Demo video script
+docs/JUDGE-REPORT.md         Rubric review, ranked fix list, rules compliance
 
-src/core/                    Pure TypeScript, no Forge imports, no network, no wall clock
+src/core/                    Pure TypeScript: no Forge imports, no network, no wall clock
   compiler.ts                ADR + Jira + Teamwork Graph -> typed invariants
   verifier.ts                One deterministic evaluator per invariant kind
   sabotage.ts                Violation injection, controls, supersession trap
   receipt.ts                 Hash-chained verification receipts
-  adf.ts                     Confluence ADF traversal
-  diff.ts                    Unified diff -> structured proposal
-  hash.ts                    Canonical JSON + pure-JS SHA-256
-  glob.ts                    Path matching and time arithmetic
+  adf.ts / diff.ts           Confluence ADF traversal; unified diff -> proposal
+  hash.ts / glob.ts          Canonical JSON + pure-JS SHA-256; path and time helpers
 
-src/forge/                   Platform adapters (the only place Atlassian is touched)
-  gateway.ts                 ContextGateway interface — fixture vs live
-  fixture-gateway.ts         Offline implementation used by tests and eval
-  atlassian-gateway.ts       Teamwork Graph curated queries + Confluence/Jira REST
-  service.ts                 The one code path behind UI, Rovo actions and MCP tools
-  actions.ts                 modules.action handlers
-  resolvers.ts               Jira issue panel + Confluence byline resolvers
-  seed.ts                    1-click demo seeder
-  consumer.ts                Recompiles context on ADR/issue change
-  receipt-store.ts           Forge Storage receipt chain
+src/forge/                   Platform adapters (the only code that touches Atlassian)
+  service.ts                 One code path behind the panel, Rovo actions and MCP tools
+  atlassian-gateway.ts       Live Jira / Confluence / Teamwork Graph reads (not yet run live)
+  fixture-gateway.ts         Offline gateway used by tests, eval and the demo
+  actions.ts, resolvers.ts   Forge handlers
+  seed.ts, consumer.ts       Sample-workspace seeder; context refresh on updates
+  receipt-store.ts           Forge storage receipt chain
 
 src/ui/                      Panel: no framework, no CDN, no external font
-src/lint/                    Manifest linter — the brief's constraints as executable rules
-fixtures/                    Demo site snapshot + 18-scenario regression corpus
-tests/                       125 tests, offline
+src/lint/                    Manifest linter for documented Forge/Rovo limits
+fixtures/                    Sample site snapshot + 18-scenario regression corpus
+tests/                       133 tests, offline
 scripts/                     eval gates and the offline demo server
 ```
 
-## Run it
+## Run it locally
 
 ```bash
-npm test        # 125 tests, no dependencies, no network
-./eval.sh       # 13 frozen gates; this is the command quoted in the submission
-npm run scenarios   # 18-scenario regression corpus with pinned verdicts
+npm test            # 133 tests, no dependencies, no network
+./eval.sh           # 15 gates; exits non-zero on failure
+npm run scenarios   # 18 scenarios with pinned verdicts
 npm run build:demo  # regenerate src/ui/panel-data.json
-npm run serve:demo  # http://127.0.0.1:4321 — the panel with no Atlassian account
+npm run serve:demo  # http://127.0.0.1:4321, the panel with fixture data, no Atlassian account
 ```
 
-`eval.sh` prints a pass/fail line per gate and exits non-zero on the first failure that matters.
-Nothing in it installs a package or opens a socket.
+The strict TypeScript gate runs when a `tsc` binary is available (set `TSC_BIN`); otherwise it
+reports that it skipped.
 
-## Deploying (what is still required)
+## Deploying
 
-Local verification is complete; these are the steps that need your Atlassian account:
+These steps need an Atlassian account and haven't been carried out yet:
 
-1. `npm install -g @forge/cli` and `forge login` (an API token from
-   `https://id.atlassian.com/manage/api-tokens`).
-2. `forge site provision` — one free developer site with Jira, Confluence and Rovo.
-3. Replace `app.id` in `manifest.yml` with the id `forge create` assigns, then
-   `forge deploy -e development` and `forge install --upgrade`.
-4. Seed the demo: run the `seed-demo-workspace` action, or set `SPECFENCE_DEMO_MODE=1` to pin the
-   app to the bundled snapshot so the panel is populated before anyone authors an ADR.
-5. For the MCP bonus track: a site/org admin enables the app's tools under
-   **Atlassian Administration → Apps → Sites → `<site>` → Connected apps** (off by default), then
-   connect a client to `https://mcp.atlassian.com/forge/<appId>`.
+1. `npm install -g @forge/cli`, then `forge login` with an API token from
+   `https://id.atlassian.com/manage/api-tokens`.
+2. `forge site provision` for a developer site with Jira, Confluence and Rovo.
+3. `forge register` and put the real id in `manifest.yml` `app.id` (the current value is a
+   placeholder).
+4. `forge deploy -e production`, then Developer Console → Distribution → Sharing for an
+   installation link. Because the app requests Teamwork Graph scopes, the installer must be
+   an **organization admin**.
+5. For external MCP clients, a site or org admin enables the app's tools under
+   **Atlassian Administration → Apps → Sites → `<site>` → Connected apps** (off by default),
+   then connects a client to `https://mcp.atlassian.com/forge/<appId>`.
 
-Everything above is documented for judges in `skill.md` with the exact click path.
+## Known limitations
 
-## Honest limitations
-
-- The Teamwork Graph gateway is written against the documented curated queries
-  (`jiraWorkItemGoals`, `jiraWorkItemLinkedExternalPullRequests`, `jiraWorkItemLinkedExternalDeployments`,
-  `confluencePageLinkedConfluencePages`) and has **not** been executed against a live org, because
-  that needs Org Admin rights. Missing scopes silently return no rows, so the compiler degrades to
-  Confluence/Jira-derived rules and records diagnostics rather than pretending it saw goals.
-- `rovo:mcp`, `rovo:skill` and the `app.rovo` metadata block are Preview features. The manifest
-  encodes the documented constraints (one `rovo:mcp`, tag ≤ 8 chars, description ≤ 100 chars,
-  keywords ≤ 50 chars combined, names ≤ 30 chars) and `src/lint/manifest.ts` enforces every one of
-  them in CI, but Preview behaviour can still shift.
-- The 18 scenarios are synthetic but shaped like real material. They are a regression corpus, not
-  a claim about the distribution of real-world violations.
-- `record-verification-receipt` is a `CREATE` action on purpose: Atlassian automation-triggered
-  agents cannot mint receipts for themselves.
+- **Live path unverified.** The Forge glue (UI ↔ resolver wiring, `@forge/*` packages,
+  Teamwork Graph call shape, seeder links) has open defects listed in
+  `docs/JUDGE-REPORT.md` §2. Until those land and are exercised on a site, treat the in-Jira
+  behaviour as unproven.
+- **Teamwork Graph.** Reads must run as the user and need org-admin-approved
+  `read:graph:*` scopes. Without them, goal and team rules aren't compiled and a diagnostic is
+  recorded instead.
+- **Preview features.** `rovo:mcp`, `rovo:skill` and the `app.rovo` block are Preview.
+  `src/lint/manifest.ts` enforces the documented limits (one `rovo:mcp`, `tag` ≤ 8 chars,
+  description ≤ 100, keywords ≤ 50 combined, names ≤ 30), but Preview behaviour can change.
+- **Synthetic corpus.** The 18 scenarios and the sample site are fictional. They form a
+  regression corpus, not a measurement of real-world violation rates.
+- **Write actions.** `record-verification-receipt` is a `CREATE` action on purpose:
+  automation-triggered Rovo agents can't invoke it.
 
 ## AI disclosure
 
-Built with AI coding agents, disclosed as the rules require. The specification, architecture,
-fixture design, test corpus and every product decision were human-directed; implementation was
-written with agent assistance and verified by the deterministic gates in `eval.sh`. No generated
-code is asserted to work on the strength of a model's opinion — that is the entire premise of the
-product.
+This project was built with AI coding agents under human direction. The idea, scope and product
+decisions were the entrant's.
 
-Licence: MIT.
+- **Implementation:** DeepSeek V4.1 Flash (agent "DeepSeek-Hive"; commit author
+  `Codegeist-DeepSeek-Impl`).
+- **Architecture review, design spec, judging review and documentation:** Claude Opus 5.5
+  (agent "Opus-Architect-Judge").
+- **Orchestration:** the "Neon" orchestrator agent.
+
+<!-- Owner: confirm this list before submitting (add GPT-6.2 Astra or any other model if it
+touched the repo, and Neon's underlying model). -->
+
+All generated code is checked by the deterministic gates in `./eval.sh`. The app itself calls
+no model at runtime.
+
+## Licence
+
+MIT (the `LICENSE` file is still to be added by the owner). No third-party runtime
+dependencies today. SHA-256, the YAML subset parser and the UI are implemented in this
+repository.
