@@ -1,10 +1,11 @@
 app:
-  id: ari:cloud:ecosystem::app/9f2b7c10-4d3e-4a51-9c6b-2f8ab7c31d64
+  id: ari:cloud:ecosystem::app/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05
   runtime:
     name: nodejs24.x
   rovo:
     tag: specfnc
-    description: Compile Confluence decisions and Teamwork Graph goals into a merge gate agents must pass.
+    description: Compile Confluence decisions and Teamwork Graph goals into a merge
+      gate agents must pass.
     keywords:
       - invariant
       - mcp
@@ -31,8 +32,10 @@ modules:
   rovo:agent:
     - key: specfence-gatekeeper
       name: SpecFence Gatekeeper
-      description: Checks a proposed change against Confluence ADRs, Jira prerequisites and Teamwork Graph goals, then cites the exact rule it breaks.
-      prompt: resource:agent-prompts;prompts/gatekeeper.txt
+      description: Checks a proposed change against Confluence ADRs, Jira
+        prerequisites and Teamwork Graph goals, then cites the exact rule it
+        breaks.
+      prompt: resource:agent-prompts;gatekeeper.txt
       conversationStarters:
         - What rules govern PAY-4 right now?
         - Does this diff violate any of our ADRs?
@@ -68,7 +71,8 @@ modules:
       name: Get Decision Context
       function: action-get-context
       actionVerb: GET
-      description: Compile the active invariants that govern a Jira issue from Confluence ADRs, Jira prerequisites and Teamwork Graph goals. Read-only.
+      description: Compile the active invariants that govern a Jira issue from
+        Confluence ADRs, Jira prerequisites and Teamwork Graph goals. Read-only.
       inputs:
         issueKey:
           title: Jira issue key
@@ -79,7 +83,9 @@ modules:
       name: Verify Change Against Invariants
       function: action-verify-change
       actionVerb: GET
-      description: Deterministically check a unified diff against the compiled invariants and return PASS, WARN or FAIL with the cited rule ids. Read-only, no model calls.
+      description: Deterministically check a unified diff against the compiled
+        invariants and return PASS, WARN or FAIL with the cited rule ids.
+        Read-only, no model calls.
       inputs:
         issueKey:
           title: Jira issue key
@@ -110,7 +116,9 @@ modules:
       name: Run Sabotage Self-Test
       function: action-sabotage-check
       actionVerb: GET
-      description: Inject synthetic violations into the current rule set and report whether the verifier caught every one, with zero false passes and zero false alarms. Read-only.
+      description: Inject synthetic violations into the current rule set and report
+        whether the verifier caught every one, with zero false passes and zero
+        false alarms. Read-only.
       inputs:
         issueKey:
           title: Jira issue key
@@ -121,7 +129,9 @@ modules:
       name: Record Verification Receipt
       function: action-record-receipt
       actionVerb: CREATE
-      description: Store a hash-chained verification receipt in Forge storage and post the verdict as a Jira comment. Writes, so it cannot run from automation-triggered agents.
+      description: Store a hash-chained verification receipt in Forge storage and post
+        the verdict as a Jira comment. Writes, so it cannot run from
+        automation-triggered agents.
       inputs:
         issueKey:
           title: Jira issue key
@@ -137,7 +147,8 @@ modules:
       name: Seed SpecFence Demo
       function: action-seed-demo
       actionVerb: CREATE
-      description: Create the sample ADR pages, Jira issues and Teamwork Graph links used by the demo so judges can run the gate in one click.
+      description: Create the sample ADR pages, Jira issues and Teamwork Graph links
+        used by the demo so judges can run the gate in one click.
       inputs:
         spaceKey:
           title: Confluence space key
