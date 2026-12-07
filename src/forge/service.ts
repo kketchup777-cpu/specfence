@@ -7,11 +7,11 @@
  * agent received over MCP.
  */
 
-import { compileContext } from '../core/compiler.ts';
-import { parseUnifiedDiff } from '../core/diff.ts';
-import { buildReceipt, findBrokenLink } from '../core/receipt.ts';
-import { runSabotage } from '../core/sabotage.ts';
-import { invariantSetHash, verifyChange } from '../core/verifier.ts';
+import { compileContext } from '../core/compiler';
+import { parseUnifiedDiff } from '../core/diff';
+import { buildReceipt, findBrokenLink } from '../core/receipt';
+import { runSabotage } from '../core/sabotage';
+import { invariantSetHash, verifyChange } from '../core/verifier';
 import type {
   ChangeProposal,
   CompileResult,
@@ -20,12 +20,13 @@ import type {
   SiteSnapshot,
   VerificationReceipt,
   VerificationReport,
-} from '../core/types.ts';
-import type { ActionRequest, ActionResponse, ContextGateway, ReceiptStore } from './gateway.ts';
+} from '../core/types';
+import type { ActionRequest, ActionResponse, ContextGateway } from './gateway';
+import type { FullStore } from './receipt-store';
 
 export interface ServiceDeps {
   gateway: ContextGateway;
-  store: ReceiptStore;
+  store: FullStore;
   now: () => string;
 }
 
@@ -37,6 +38,8 @@ export interface VerifyPayload {
   linkedIssues?: string;
   approvals?: string;
   author?: string;
+  /** Where the submission came from: 'panel', 'mcp', 'rovo-action', 'sample'. */
+  source?: string;
 }
 
 export interface VerifyOutcome {
@@ -117,7 +120,7 @@ export function buildProposal(payload: VerifyPayload, submittedAt: string): Chan
 
 export class SpecFenceService {
   private readonly gateway: ContextGateway;
-  private readonly store: ReceiptStore;
+  readonly store: FullStore;
   private readonly clock: () => string;
 
   constructor(deps: ServiceDeps) {
@@ -135,7 +138,10 @@ export class SpecFenceService {
     return compileContext(snapshot, issueKey);
   }
 
-  /** Verifies and appends a hash-chained receipt. Idempotent per (invariantSet, proposal). */
+  /**
+   * Verifies, appends a hash-chained receipt, and stores the report next to it so the panel
+   * can redraw the fence from `receiptId` alone. Idempotent per (invariantSet, proposal).
+   */
   async verify(payload: VerifyPayload): Promise<VerifyOutcome> {
     const { snapshot, compiled, report, proposal } = await this.evaluate(payload);
     const previous = await this.store.latest(payload.issueKey);
@@ -146,7 +152,17 @@ export class SpecFenceService {
     if (previous && previous.contentKey === receipt.contentKey) {
       return { report, receipt: previous, compiled, proposal };
     }
+
     await this.store.append(receipt);
+    await this.store.put({
+      receiptId: receipt.receiptId,
+      issueKey: receipt.issueKey,
+      author: payload.author ?? 'unknown-agent',
+      report,
+      proposal,
+      storedAt: this.clock(),
+    });
+    void snapshot;
     return { report, receipt, compiled, proposal };
   }
 

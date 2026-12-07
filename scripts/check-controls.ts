@@ -6,9 +6,9 @@
  * practice no matter how many violations it catches.
  */
 
-import { compileContext } from '../src/core/compiler.ts';
-import { runSabotage } from '../src/core/sabotage.ts';
-import { baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
+import { compileContext } from '../src/core/compiler';
+import { runSabotage } from '../src/core/sabotage';
+import { baselineProposal, demoSnapshot } from '../fixtures/snapshot';
 
 const compiled = compileContext(demoSnapshot, 'PAY-4');
 const report = runSabotage(compiled, JSON.parse(JSON.stringify(baselineProposal)), demoSnapshot, {

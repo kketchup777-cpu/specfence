@@ -8,3 +8,7 @@ dist/
 # generated demo artefacts are committed on purpose (the panel must work with no server),
 # but transient review output is not.
 demo/*.local.json
+
+# emitted by `forge build` / tsc; must never sit next to the sources or `forge lint` trips
+src/**/*.js.tmp
+build/.tsc/

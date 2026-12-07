@@ -411,6 +411,18 @@ export interface SiteSnapshot {
   confluence: { spaceKey: string; pages: ConfluencePage[] };
   jira: { issues: JiraIssue[] };
   twg: TeamworkGraph;
+  /**
+   * Facts the gateway learned while loading that the compiler must surface as diagnostics.
+   * A Teamwork Graph call that failed for lack of scope must not look like "this issue has no
+   * goals": the difference decides whether a PASS means anything.
+   */
+  loadNotes?: LoadNote[];
+}
+
+export interface LoadNote {
+  code: 'TWG_UNAVAILABLE' | 'TWG_EMPTY' | 'PAGE_UNREADABLE' | 'REMOTE_LINKS_UNAVAILABLE';
+  message: string;
+  where: string;
 }
 
 /* ------------------------------------------------------------------ */

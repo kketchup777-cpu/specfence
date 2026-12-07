@@ -7,7 +7,7 @@
  * authored by humans and by a seeder that is not guaranteed to be in sync with the code.
  */
 
-import type { AdfDocument, AdfNode, ChecklistItem } from './types.ts';
+import type { AdfDocument, AdfNode, ChecklistItem } from './types';
 
 export function textOf(node: AdfNode | undefined): string {
   if (!node) return '';

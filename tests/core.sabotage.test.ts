@@ -9,10 +9,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compileContext } from '../src/core/compiler.ts';
-import { buildSabotageCases, runSabotage, sabotageDigest } from '../src/core/sabotage.ts';
-import { verifyChange } from '../src/core/verifier.ts';
-import { baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
+import { compileContext } from '../src/core/compiler';
+import { buildSabotageCases, runSabotage, sabotageDigest } from '../src/core/sabotage';
+import { verifyChange } from '../src/core/verifier';
+import { baselineProposal, demoSnapshot } from '../fixtures/snapshot';
 
 const NOW = demoSnapshot.now;
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;

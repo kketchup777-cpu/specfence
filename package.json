@@ -4,19 +4,20 @@
   "private": true,
   "description": "Compile Confluence decisions, Jira prerequisites and Teamwork Graph goals into a deterministic merge gate that coding agents must pass.",
   "license": "MIT",
-  "type": "module",
+  "type": "commonjs",
   "engines": {
     "node": ">=22.6.0"
   },
   "scripts": {
-    "test": "node --test tests/",
-    "test:core": "node --test tests/core.*",
+    "test": "node --no-deprecation --import ./scripts/resolve-ts.mjs --test tests/",
+    "test:core": "node --no-deprecation --import ./scripts/resolve-ts.mjs --test tests/core.*",
     "eval": "./eval.sh",
-    "build:demo": "node scripts/build-demo.ts",
-    "serve:demo": "node scripts/serve-demo.ts",
-    "scenarios": "node scripts/run-scenarios.ts",
-    "lint:manifest": "node scripts/lint-manifest.ts",
-    "check": "node scripts/typecheck.ts",
+    "build:ui": "node scripts/build-ui.mjs",
+    "build:demo": "node scripts/build-ui.mjs && node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/build-demo.ts",
+    "serve:demo": "node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/serve-demo.ts",
+    "scenarios": "node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/run-scenarios.ts",
+    "lint:manifest": "node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/lint-manifest.ts",
+    "check": "node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-types.ts",
     "verify": "npm test && ./eval.sh"
   },
   "keywords": [
@@ -26,5 +27,15 @@
     "rovo",
     "teamwork-graph"
   ],
-  "devDependencies": {}
+  "dependencies": {
+    "@forge/api": "8.6.0",
+    "@forge/bridge": "7.5.0",
+    "@forge/kvs": "2.1.4",
+    "@forge/resolver": "2.0.2",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "esbuild": "0.28.2"
+  }
 }

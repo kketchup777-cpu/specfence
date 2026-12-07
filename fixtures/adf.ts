@@ -7,7 +7,7 @@
  * documents can be POSTed by the seeder in `src/forge/seed.ts`.
  */
 
-import type { AdfDocument, AdfNode } from '../src/core/types.ts';
+import type { AdfDocument, AdfNode } from '../src/core/types';
 
 export const doc = (...content: AdfNode[]): AdfDocument => ({ type: 'doc', version: 1, content });
 

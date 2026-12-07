@@ -9,10 +9,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compileContext, parseAdrHeader, severityRank } from '../src/core/compiler.ts';
-import { demoSnapshot, PAGE_AUTH, PAGE_AUTH_OLD, PAGE_DATA } from '../fixtures/snapshot.ts';
-import { codeBlocks } from '../src/core/adf.ts';
-import type { SiteSnapshot } from '../src/core/types.ts';
+import { compileContext, parseAdrHeader, severityRank } from '../src/core/compiler';
+import { demoSnapshot, PAGE_AUTH, PAGE_AUTH_OLD, PAGE_DATA } from '../fixtures/snapshot';
+import { codeBlocks } from '../src/core/adf';
+import type { SiteSnapshot } from '../src/core/types';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 

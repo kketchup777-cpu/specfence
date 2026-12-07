@@ -5,10 +5,10 @@
  * object identity, Map/Set iteration order, wall-clock reads, or locale-sensitive sorting.
  */
 
-import { compileContext } from '../src/core/compiler.ts';
-import { verifyChange, invariantSetHash } from '../src/core/verifier.ts';
-import { proposalFingerprint } from '../src/core/proposal.ts';
-import { baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
+import { compileContext } from '../src/core/compiler';
+import { verifyChange, invariantSetHash } from '../src/core/verifier';
+import { proposalFingerprint } from '../src/core/proposal';
+import { baselineProposal, demoSnapshot } from '../fixtures/snapshot';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 

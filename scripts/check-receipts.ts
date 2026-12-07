@@ -5,11 +5,11 @@
  * the exact receipt that broke. A chain that cannot detect tampering is a screenshot.
  */
 
-import { compileContext } from '../src/core/compiler.ts';
-import { buildReceipt, findBrokenLink, chainDigest } from '../src/core/receipt.ts';
-import { verifyChange } from '../src/core/verifier.ts';
-import { baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
-import type { VerificationReceipt } from '../src/core/types.ts';
+import { compileContext } from '../src/core/compiler';
+import { buildReceipt, findBrokenLink, chainDigest } from '../src/core/receipt';
+import { verifyChange } from '../src/core/verifier';
+import { baselineProposal, demoSnapshot } from '../fixtures/snapshot';
+import type { VerificationReceipt } from '../src/core/types';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const compiled = compileContext(demoSnapshot, 'PAY-4');

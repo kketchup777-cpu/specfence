@@ -24,7 +24,7 @@ modules:
 
   confluence:contentBylineItem:
     - key: specfence-page-byline
-      resource: main-ui
+      resource: byline-ui
       resolver:
         function: panel-resolver
       title: SpecFence Invariants
@@ -46,6 +46,7 @@ modules:
         - get-decision-context
         - verify-change-invariants
         - run-sabotage-check
+        - seed-demo-workspace
 
   rovo:skill:
     - key: spec-verification
@@ -112,19 +113,52 @@ modules:
           type: string
           required: false
           description: Comma separated issue keys the change declares as prerequisites.
+        approvals:
+          title: Team approvals
+          type: string
+          required: false
+          description: JSON array of {teamId, reviewer, approvedAt} for each team whose
+            approval the compiled rules require.
     - key: run-sabotage-check
       name: Run Sabotage Self-Test
       function: action-sabotage-check
       actionVerb: GET
       description: Inject synthetic violations into the current rule set and report
         whether the verifier caught every one, with zero false passes and zero
-        false alarms. Read-only.
+        false alarms. Read-only. Uses the newest recorded submission as its
+        baseline when no diff is supplied.
       inputs:
         issueKey:
           title: Jira issue key
           type: string
           required: true
           description: Work item whose rule set should be tested.
+        diff:
+          title: Baseline diff (optional)
+          type: string
+          required: false
+          description: Baseline change to mutate. Omit to use the newest recorded
+            submission for this issue.
+        rollbackPlan:
+          title: Rollback plan
+          type: string
+          required: false
+          description: Used when diff is supplied and a linked goal is at risk.
+        checklist:
+          title: Checklist attestations
+          type: string
+          required: false
+          description: JSON array of {id, checked}, used when diff is supplied.
+        linkedIssues:
+          title: Declared issue links
+          type: string
+          required: false
+          description: Comma separated prerequisite keys, used when diff is supplied.
+        approvals:
+          title: Team approvals
+          type: string
+          required: false
+          description: JSON array of {teamId, reviewer, approvedAt}, used when diff is supplied.
     - key: record-verification-receipt
       name: Record Verification Receipt
       function: action-record-receipt
@@ -143,6 +177,26 @@ modules:
           type: string
           required: true
           description: The change that was verified.
+        rollbackPlan:
+          title: Rollback plan
+          type: string
+          required: false
+          description: Required when a linked Teamwork Graph goal is at risk.
+        checklist:
+          title: Checklist attestations
+          type: string
+          required: false
+          description: JSON array of {id, checked} for the governing ADR review items.
+        linkedIssues:
+          title: Declared issue links
+          type: string
+          required: false
+          description: Comma separated issue keys the change declares as prerequisites.
+        approvals:
+          title: Team approvals
+          type: string
+          required: false
+          description: JSON array of {teamId, reviewer, approvedAt}.
     - key: seed-demo-workspace
       name: Seed SpecFence Demo
       function: action-seed-demo
@@ -161,21 +215,24 @@ modules:
           required: true
           description: Project to seed the demo issues into.
 
+  # Handler paths are resolved relative to src/, not the repository root. An earlier
+  # `src/forge/...` form made `forge lint` fail with valid-module-required on all seven
+  # handlers, which is exactly the class of error the offline harness could not see.
   function:
     - key: panel-resolver
-      handler: src/forge/resolvers.panelResolver
+      handler: forge/resolvers.handler
     - key: action-get-context
-      handler: src/forge/actions.getContext
+      handler: forge/actions.getContext
     - key: action-verify-change
-      handler: src/forge/actions.verifyChangeAction
+      handler: forge/actions.verifyChangeAction
     - key: action-sabotage-check
-      handler: src/forge/actions.sabotageCheck
+      handler: forge/actions.sabotageCheck
     - key: action-record-receipt
-      handler: src/forge/actions.recordReceipt
+      handler: forge/actions.recordReceipt
     - key: action-seed-demo
-      handler: src/forge/seed.runSeedHandler
+      handler: forge/actions.seedDemo
     - key: consumer-graph-sync
-      handler: src/forge/consumer.consumerHandler
+      handler: forge/actions.consumerHandler
 
   trigger:
     - key: specfence-graph-sync-trigger
@@ -185,8 +242,11 @@ modules:
         - avi:jira:updated:issue
 
 resources:
+  # `npm run build:ui` bundles src/ui into build/ui with @forge/bridge inlined.
   - key: main-ui
-    path: src/ui
+    path: build/ui
+  - key: byline-ui
+    path: build/byline
   - key: agent-prompts
     path: prompts
 
@@ -198,6 +258,7 @@ permissions:
     - read:page:confluence
     - write:page:confluence
     - read:space:confluence
+    - read:confluence-content.summary
     - read:graph:issue:jira
     - read:graph:project:jira
     - read:graph:page:confluence

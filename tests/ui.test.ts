@@ -1,9 +1,10 @@
 /**
- * Product surface tests.
+ * Panel and Fence Line tests — DESIGN.md §10 acceptance tests 1–6.
  *
- * The panel is the only surface a judge is guaranteed to open, so it gets tested like code:
- * the payload it consumes must be complete, the shipped HTML must not depend on a CDN, and
- * the rendered data must match the fixture verdict exactly.
+ * The layout is a pure module (`src/ui/fence.js`) precisely so these assertions can exist: bay
+ * grouping, post counts, rail gaps and drill dot placement are checked as data, not by reading
+ * pixels. The headless render checks for horizontal overflow live in
+ * `scripts/render-states.mjs`, which needs a browser and is therefore a separate gate.
  */
 
 import { test } from 'node:test';
@@ -12,134 +13,285 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { compileContext } from '../src/core/compiler.ts';
-import { buildReceipt } from '../src/core/receipt.ts';
-import { runSabotage } from '../src/core/sabotage.ts';
-import { verifyChange } from '../src/core/verifier.ts';
-import { parseUnifiedDiff } from '../src/core/diff.ts';
-import { badDiff, badProposal, baselineDiff, baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
+import { layoutFence, layoutDrill, fenceCaption, POST_HEIGHT } from '../src/ui/fence.js';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const uiDir = join(repoRoot, 'src', 'ui');
 
-/**
- * Mirrors `scripts/build-demo.ts` exactly. The panel opens on the failing draft so the first
- * thing a judge sees is the gate blocking three independent violations; the compliant fix is
- * carried alongside to prove the same rules accept a good change.
- */
-function payload() {
-  const compiled = compileContext(demoSnapshot, 'PAY-4');
-  const draft = parseUnifiedDiff(badDiff, {
+/** The PAY-4 sample report from DESIGN.md §10.1, built by the real core rather than typed in. */
+async function sampleReports() {
+  const core = await import('../src/core/compiler');
+  const verifier = await import('../src/core/verifier');
+  const sabotage = await import('../src/core/sabotage');
+  const diff = await import('../src/core/diff');
+  const fixtures = await import('../fixtures/snapshot');
+
+  const compiled = core.compileContext(fixtures.demoSnapshot, 'PAY-4');
+  const draft = diff.parseUnifiedDiff(fixtures.badDiff, {
     issueKey: 'PAY-4',
-    submittedAt: demoSnapshot.now,
-    author: badProposal.author,
-    checklist: badProposal.checklist,
-    approvals: badProposal.approvals,
-    linkedIssues: badProposal.linkedIssues,
-    artifacts: { rollbackPlan: badProposal.artifacts.rollbackPlan },
+    submittedAt: fixtures.demoSnapshot.now,
+    checklist: fixtures.badProposal.checklist,
+    approvals: fixtures.badProposal.approvals,
+    linkedIssues: fixtures.badProposal.linkedIssues,
+    artifacts: { rollbackPlan: fixtures.badProposal.artifacts.rollbackPlan },
   });
-  const clean = parseUnifiedDiff(baselineDiff, {
+  const clean = diff.parseUnifiedDiff(fixtures.baselineDiff, {
     issueKey: 'PAY-4',
-    submittedAt: demoSnapshot.now,
-    checklist: baselineProposal.checklist,
-    approvals: baselineProposal.approvals,
-    linkedIssues: baselineProposal.linkedIssues,
-    artifacts: { rollbackPlan: baselineProposal.artifacts.rollbackPlan },
+    submittedAt: fixtures.demoSnapshot.now,
+    checklist: fixtures.baselineProposal.checklist,
+    approvals: fixtures.baselineProposal.approvals,
+    linkedIssues: fixtures.baselineProposal.linkedIssues,
+    artifacts: { rollbackPlan: fixtures.baselineProposal.artifacts.rollbackPlan },
   });
-  const report = verifyChange(compiled, draft, demoSnapshot, { now: demoSnapshot.now });
-  const receipt = buildReceipt(report, null);
-  const cleanReport = verifyChange(compiled, clean, demoSnapshot, { now: demoSnapshot.now });
-  const sabotage = runSabotage(compiled, clean, demoSnapshot, { now: demoSnapshot.now });
-  return { report, receipt, sabotage, compiled, clean: { report: cleanReport } };
+
+  return {
+    draft: verifier.verifyChange(compiled, draft, fixtures.demoSnapshot, { now: fixtures.demoSnapshot.now }),
+    clean: verifier.verifyChange(compiled, clean, fixtures.demoSnapshot, { now: fixtures.demoSnapshot.now }),
+    drill: sabotage.runSabotage(compiled, clean, fixtures.demoSnapshot, { now: fixtures.demoSnapshot.now }),
+  };
 }
 
-test('the UI ships without any external asset reference', () => {
-  for (const file of ['index.html', 'app.css', 'app.js']) {
-    const source = readFileSync(join(uiDir, file), 'utf8');
-    for (const forbidden of ['http://', 'https://cdn', '//unpkg', '//cdn.', 'fonts.googleapis']) {
-      assert.ok(
-        !source.includes(forbidden),
-        `${file} references ${forbidden}; the app must render with zero external egress`,
-      );
+/* ------------------------- DESIGN.md §10.1 ------------------------- */
+
+test('the fence groups posts into bays by citation and marks exactly the breached posts', async () => {
+  const { draft } = await sampleReports();
+  const layout = layoutFence(draft.checks, { width: 640 });
+
+  assert.equal(layout.posts.length, draft.checks.length);
+  assert.equal(layout.counts.broken, 3, 'the draft breaches three rules');
+
+  const brokenIds = layout.broken.map((p) => p.invariantId).sort();
+  assert.deepEqual(brokenIds, ['INV-AUTH-01', 'INV-GOAL-01', 'INV-OWN-01']);
+
+  /**
+   * Rail geometry: a rail must never cross a snapped post, and a break must be *visible* — a
+   * snapped post in the middle of a bay splits that bay's rail into two segments. A snapped post
+   * on a bay edge legitimately produces one segment fewer, because there is nothing beyond it to
+   * draw, so the assertion is "no overlap plus a gap on every side that has a neighbour".
+   */
+  for (const bay of layout.bays) {
+    const snapped = bay.posts.filter((p) => p.snapped);
+    if (snapped.length === 0) {
+      assert.equal(bay.rails.length, 1, `${bay.label} has no break so it needs one rail`);
+      continue;
+    }
+    for (const post of snapped) {
+      for (const [start, end] of bay.rails) {
+        const overlaps = post.x < end && post.x + post.width > start;
+        assert.ok(!overlaps, `a rail crosses the snapped post ${post.invariantId}`);
+      }
+      // Any neighbouring post on the same side must be separated by a real gap.
+      const left = bay.posts.filter((p) => p.x + p.width <= post.x);
+      const right = bay.posts.filter((p) => p.x >= post.x + post.width);
+      const covered = (x: number) => bay.rails.some(([a, b]) => x >= a && x <= b);
+      if (left.length > 0) {
+        const prev = left[left.length - 1];
+        assert.ok(covered(prev.x), `the rail stops short of ${prev.invariantId} before a break`);
+      }
+      if (right.length > 0) {
+        assert.ok(covered(right[0].x), `the rail does not resume after ${post.invariantId}`);
+      }
     }
   }
 });
 
-test('the UI uses no framework runtime and no remote font', () => {
-  const css = readFileSync(join(uiDir, 'app.css'), 'utf8');
-  assert.ok(!css.includes('@import'), 'CSS must not import remote stylesheets');
-  assert.ok(css.includes('-apple-system') || css.includes('system-ui'), 'use system fonts only');
+test('bay order follows the design: pages, then goals, then teams', async () => {
+  const { draft } = await sampleReports();
+  const layout = layoutFence(draft.checks, { width: 640 });
 
-  const js = readFileSync(join(uiDir, 'app.js'), 'utf8');
-  assert.ok(!/\bimport\s+.*from\s+['"]/.test(js), 'the panel must not import a module graph');
-  assert.ok(!js.includes('innerHTML ='), 'avoid HTML injection through innerHTML');
+  const types = layout.bays.map((b) => b.type);
+  const order = types.map((t) => (t === 'confluence-page' ? 0 : t === 'twg-goal' ? 1 : t === 'twg-team' ? 2 : 3));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), `unexpected bay order: ${types.join(', ')}`);
+
+  assert.ok(layout.bays.some((b) => b.label === 'Goals'), 'goals collapse into one bay');
+  assert.ok(layout.bays.some((b) => b.label === 'Teams'), 'teams collapse into one bay');
 });
 
-test('the demo payload is present and internally consistent', () => {
-  const file = join(uiDir, 'panel-data.json');
-  assert.ok(existsSync(file), 'run `npm run build:demo` to generate the panel payload');
+test('post height encodes severity', async () => {
+  const { draft } = await sampleReports();
+  const layout = layoutFence(draft.checks, { width: 640 });
 
-  const generated = JSON.parse(readFileSync(file, 'utf8')) as ReturnType<typeof payload> & {
-    issueKey: string;
-    mode: string;
-  };
-  const expected = payload();
-
-  assert.equal(generated.issueKey, 'PAY-4');
-  assert.equal(generated.mode, 'fixture');
-  assert.equal(generated.report.verdict, expected.report.verdict);
-  assert.equal(generated.report.verdict, 'FAIL', 'the panel must open on the blocked draft');
-  assert.equal(generated.report.invariantSetHash, expected.report.invariantSetHash);
-  assert.equal(generated.receipt.hash, expected.receipt.hash);
-  assert.equal(generated.sabotage.detectionRate, 1);
-  assert.equal((generated as unknown as { clean: { report: { verdict: string } } }).clean.report.verdict, 'PASS');
+  for (const post of layout.posts) {
+    assert.equal(post.height, POST_HEIGHT[post.severity], `${post.invariantId} height`);
+    assert.equal(post.bottom, layout.groundY, 'every post stands on the ground');
+  }
+  assert.ok(POST_HEIGHT.blocker > POST_HEIGHT.major && POST_HEIGHT.major > POST_HEIGHT.minor);
 });
 
-test('the blocked draft fails on three different rule kinds', () => {
-  const { report } = payload();
-  const failing = report.checks.filter((c) => c.verdict === 'fail');
-  const kinds = new Set(failing.map((c) => c.kind));
+/* ------------------------- DESIGN.md §10.2 ------------------------- */
 
-  assert.equal(failing.length, 3);
-  assert.equal(kinds.size, 3, `expected distinct rule kinds, got ${[...kinds].join(', ')}`);
-  assert.ok(failing.some((c) => c.severity === 'blocker'));
-});
+test('the compliant fix produces no broken posts and the intact caption', async () => {
+  const { clean } = await sampleReports();
+  const layout = layoutFence(clean.checks, { width: 640 });
+  const caption = fenceCaption(clean, layout);
 
-test('every rendered rule carries a citation and a non-empty reason', () => {
-  const { report } = payload();
-  assert.ok(report.checks.length > 0);
-  for (const check of report.checks) {
-    assert.ok(check.reason.length > 10, `${check.invariantId} has a thin reason`);
-    assert.ok(check.citation.title.length > 0, `${check.invariantId} has no citation title`);
+  assert.equal(layout.counts.broken, 0);
+  assert.equal(caption.headline, 'Fence intact');
+  assert.match(caption.detail, /of \d+ rules hold/);
+  for (const bay of layout.bays) {
+    assert.equal(bay.rails.length, 1, 'no breaks means one continuous rail pair per bay');
   }
 });
 
-test('the payload is small enough to serialise into a Forge resolver response', () => {
-  const serialised = JSON.stringify(payload());
-  const bytes = new TextEncoder().encode(serialised).length;
-  assert.ok(bytes < 120_000, `panel payload is ${bytes} bytes; keep it under 120KB`);
+test('the draft caption reports breaches and distinct sources', async () => {
+  const { draft } = await sampleReports();
+  const layout = layoutFence(draft.checks, { width: 640 });
+  const caption = fenceCaption(draft, layout);
+
+  assert.equal(caption.headline, '3 breaches');
+  assert.match(caption.detail, /from 3 sources/);
+  assert.equal(caption.tone, 'breach');
 });
 
-test('the sabotage section has a stable shape for the panel to render', () => {
-  const { sabotage } = payload();
-  assert.equal(typeof sabotage.passed, 'boolean');
-  assert.equal(typeof sabotage.detectionRate, 'number');
-  assert.ok(Array.isArray(sabotage.cases));
-  assert.ok(sabotage.cases.every((c) => typeof c.description === 'string' && c.description.length > 10));
-  assert.ok(sabotage.cases.every((c) => ['PASS', 'FAIL', 'WARN'].includes(c.actualVerdict)));
+test('an unchallenged issue gets the muted caption, not a PASS', async () => {
+  const caption = fenceCaption(null, { counts: { total: 13, broken: 0, sources: 0 } });
+  assert.equal(caption.headline, 'No change submitted');
+  assert.match(caption.detail, /13 rules govern/);
 });
 
-test('the seeded rule set is large enough to be a real demo, not a single hardcoded path', () => {
-  const { compiled } = payload();
-  const kinds = new Set(compiled.invariants.map((i) => i.kind));
-  assert.ok(compiled.invariants.length >= 12, `only ${compiled.invariants.length} invariants`);
-  assert.ok(kinds.size >= 7, `only ${kinds.size} distinct rule kinds`);
-  assert.ok(compiled.pages.length >= 3);
+/* ------------------------- DESIGN.md §10.3 ------------------------- */
+
+test('drill dots stack under the post each violation targets', async () => {
+  const { clean, drill } = await sampleReports();
+  const layout = layoutFence(clean.checks, { width: 640 });
+  const placed = layoutDrill(drill, layout);
+
+  assert.equal(placed.dots.length, drill.violations, 'one dot per injected violation');
+
+  const perPost = new Map();
+  for (const testCase of drill.cases.filter((c) => c.kind === 'violation')) {
+    perPost.set(testCase.targetInvariantId, (perPost.get(testCase.targetInvariantId) ?? 0) + 1);
+  }
+  const placedPerPost = new Map();
+  for (const dot of placed.dots) {
+    placedPerPost.set(dot.invariantId, (placedPerPost.get(dot.invariantId) ?? 0) + 1);
+  }
+  assert.deepEqual([...placedPerPost.entries()].sort(), [...perPost.entries()].sort());
+
+  // Every dot aligns with its post's x centre.
+  for (const dot of placed.dots) {
+    const post = layout.posts.find((p) => p.check.invariantId === dot.invariantId);
+    assert.ok(post, `dot targets an unknown post: ${dot.invariantId}`);
+    assert.equal(dot.x, post.x + post.width / 2);
+    assert.ok(dot.y > layout.groundY, 'dots sit under the ground line');
+  }
 });
 
-test('the panel renders a retired rule as inactive rather than deleting it', () => {
-  const { compiled } = payload();
-  const superseded = compiled.all.filter((i) => i.status === 'superseded');
-  assert.ok(superseded.length >= 1);
-  assert.ok(superseded.every((i) => typeof i.supersededBy === 'string' && i.supersededBy.length > 0));
+test('controls and the retired-rule ghost are placed in their own bays', async () => {
+  const { clean, drill } = await sampleReports();
+  const layout = layoutFence(clean.checks, { width: 640 });
+  const placed = layoutDrill(drill, layout);
+
+  const controlCases = drill.cases.filter((c) => c.kind === 'control');
+  assert.equal(placed.controls.length, controlCases.length);
+  assert.ok(placed.controls.every((c) => c.clean), 'controls must be clean');
+
+  const traps = drill.cases.filter((c) => c.kind === 'superseded-trap');
+  assert.equal(placed.ghosts.length, traps.length);
+  assert.ok(placed.ghosts.every((g) => !g.fired), 'the retired rule must stay silent');
+
+  // Ghost posts sit to the right of every real bay.
+  const lastBayRight = Math.max(...layout.bays.map((b) => b.x1));
+  for (const ghost of placed.ghosts) {
+    assert.ok(ghost.x > lastBayRight, 'a ghost post must not overlap a live bay');
+  }
+});
+
+test('the drill caption counts come from the report, never typed in', async () => {
+  const { clean, drill } = await sampleReports();
+  const layout = layoutFence(clean.checks, { width: 640 });
+  const placed = layoutDrill(drill, layout);
+
+  assert.equal(placed.caption.headline, `${drill.violationsDetected} of ${drill.violations} caught`);
+  assert.match(placed.caption.detail, new RegExp(`${drill.controlsClean}/${drill.controls} controls clean`));
+  assert.match(placed.caption.detail, /retired rule silent/);
+});
+
+/* ------------------------- DESIGN.md §10.4 ------------------------- */
+
+test('the drill code path contains no setTimeout and no precomputed replay', () => {
+  const panel = readFileSync(join(repoRoot, 'src', 'ui', 'app.js'), 'utf8');
+  const fence = readFileSync(join(repoRoot, 'src', 'ui', 'fence.js'), 'utf8');
+
+  // The only setTimeout allowed is the flash hint, which is not the drill.
+  const drillRegion = panel.slice(panel.indexOf('async function runDrill'), panel.indexOf('function revealRule'));
+  assert.ok(!drillRegion.includes('setTimeout'), 'the drill must wait on the resolver, not a timer');
+  assert.match(drillRegion, /invoke\('runDrill'/, 'the drill must call the resolver');
+
+  assert.ok(!fence.includes('setTimeout'), 'layout must be synchronous and pure');
+});
+
+/* ------------------------- DESIGN.md §10.6 ------------------------- */
+
+test('every colour is an --sf-* variable mapped to a design token, with no OS theme switch', () => {
+  const css = readFileSync(join(repoRoot, 'src', 'ui', 'app.css'), 'utf8');
+  const body = css.slice(css.indexOf('* {'));
+
+  // A comment may mention the removal; an actual rule would be the defect.
+  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(
+    !/@media[^{]*prefers-color-scheme/.test(withoutComments),
+    'the panel must follow Jira, not the OS',
+  );
+
+  // Every declaration that sets a colour must reference a variable, not a raw hex.
+  const colourDecls = [...body.matchAll(/^\s*(color|background|border(?:-\w+)?|fill|stroke)\s*:\s*([^;]+);/gm)];
+  const offenders = colourDecls.filter(
+    ([, prop, value]) =>
+      /#[0-9a-f]{3,8}\b/i.test(value) && !value.includes('var(--sf-') && !value.includes('var(--ds-'),
+  );
+  assert.deepEqual(offenders.map(([full]) => full.trim()), [], 'raw colours outside the token layer');
+
+  // The token layer itself must map every --sf-* colour to a --ds-* token with a fallback.
+  for (const name of ['--sf-text', '--sf-muted', '--sf-surface', '--sf-border', '--sf-breach', '--sf-pass', '--sf-focus']) {
+    const decl = new RegExp(`${name}:\\s*var\\(--ds-[a-z-]+,\\s*[^)]+\\)`).test(css);
+    assert.ok(decl, `${name} must map to a --ds-* token with a fallback`);
+  }
+});
+
+test('the panel never scrolls horizontally: only the fence container may', () => {
+  const css = readFileSync(join(repoRoot, 'src', 'ui', 'app.css'), 'utf8');
+  assert.match(css, /html,\s*\nbody\s*\{[^}]*overflow-x:\s*hidden/);
+  assert.match(css, /\.sf-panel\s*\{[^}]*overflow-x:\s*hidden/);
+  assert.match(css, /\.sf-fence-svg\s*\{[^}]*overflow-x:\s*auto/);
+  // Evidence must wrap rather than extend the page.
+  assert.match(css, /\.sf-evidence\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});
+
+test('the UI references no external asset', () => {
+  // `http://www.w3.org/2000/svg` is the XML namespace identifier, not a request. Everything
+  // else that looks like a URL would be real egress from the panel.
+  const allowed = [/http:\/\/www\.w3\.org\/2000\/svg/g];
+  for (const file of ['app.css', 'index.html', 'fence.js', 'app.js', 'byline.js']) {
+    let source = readFileSync(join(repoRoot, 'src', 'ui', file), 'utf8');
+    for (const pattern of allowed) source = source.replace(pattern, '');
+    for (const forbidden of ['http://', 'https://cdn', '//unpkg', 'fonts.googleapis']) {
+      assert.ok(!source.includes(forbidden), `${file} references ${forbidden}`);
+    }
+  }
+});
+
+test('the panel ships system fonts only', () => {
+  const css = readFileSync(join(repoRoot, 'src', 'ui', 'app.css'), 'utf8');
+  assert.ok(!css.includes('@import'), 'no imported stylesheet');
+  assert.ok(!/@font-face/.test(css), 'no web font');
+  assert.match(css, /-apple-system|system-ui/);
+});
+
+test('the byline asset exists so the manifest resource resolves', () => {
+  assert.ok(existsSync(join(repoRoot, 'build', 'byline', 'app.js')), 'run `npm run build:ui`');
+  assert.ok(existsSync(join(repoRoot, 'build', 'byline', 'index.html')));
+});
+
+test('the fence renders inside the container at narrow widths without overflow', async () => {
+  const { draft } = await sampleReports();
+  const wide = layoutFence(draft.checks, { width: 760 });
+  const narrow = layoutFence(draft.checks, { width: 390 });
+
+  // Narrow layouts pack tighter so more rules fit before the container needs its own scroll.
+  assert.ok(narrow.posts[0].width < wide.posts[0].width, 'posts shrink at narrow widths');
+  assert.ok(narrow.width < wide.width, 'the narrow fence must be smaller, not larger');
+
+  // Breach labels shorten to the numeric suffix so they cannot collide.
+  const narrowLabel = narrow.broken[0].label;
+  assert.ok(!narrowLabel.startsWith('INV-'), `narrow labels drop the prefix, got ${narrowLabel}`);
 });

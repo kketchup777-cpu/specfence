@@ -21,7 +21,7 @@ import type {
   TeamworkGraph,
   VerificationReceipt,
   VerificationReport,
-} from '../core/types.ts';
+} from '../core/types';
 
 export interface GatewayConfig {
   cloudId: string;

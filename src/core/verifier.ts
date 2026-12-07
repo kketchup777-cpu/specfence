@@ -8,10 +8,10 @@
  * sabotage harness meaningful.
  */
 
-import { matchesAny, touchedPaths } from './glob.ts';
-import { hashCanonical } from './hash.ts';
-import { severityRank } from './compiler.ts';
-import { normalizeProposal, proposalFingerprint } from './proposal.ts';
+import { matchesAny, touchedPaths } from './glob';
+import { hashCanonical } from './hash';
+import { severityRank } from './compiler';
+import { normalizeProposal, proposalFingerprint } from './proposal';
 import type {
   ChangeProposal,
   CheckResult,
@@ -31,7 +31,7 @@ import type {
   VerificationCounts,
   VerificationReport,
   OverallVerdict,
-} from './types.ts';
+} from './types';
 
 export interface VerifyOptions {
   now?: string;

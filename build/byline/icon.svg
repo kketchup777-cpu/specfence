@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="SpecFence">
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="#17223b"/>
+  <!-- fence posts -->
+  <rect x="7" y="8" width="2.4" height="16" rx="1" fill="#eef1f7"/>
+  <rect x="14.8" y="8" width="2.4" height="16" rx="1" fill="#eef1f7"/>
+  <rect x="22.6" y="8" width="2.4" height="16" rx="1" fill="#eef1f7"/>
+  <!-- rails -->
+  <rect x="5" y="12" width="22" height="2.2" rx="1" fill="#6ed3a8"/>
+  <rect x="5" y="18" width="22" height="2.2" rx="1" fill="#6ed3a8"/>
+</svg>

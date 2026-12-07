@@ -6,13 +6,13 @@
  * simulator all run through here, which is why the demo cannot drift from the tests.
  */
 
-import { demoSnapshot } from '../../fixtures/snapshot.ts';
-import type { ContextGateway, GatewayConfig } from './gateway.ts';
+import { demoSnapshot } from '../../fixtures/snapshot';
+import type { ContextGateway, GatewayConfig } from './gateway';
 import type {
   ConfluencePage,
   SiteSnapshot,
   TeamworkGraph,
-} from '../core/types.ts';
+} from '../core/types';
 
 export class FixtureGateway implements ContextGateway {
   readonly kind = 'fixture' as const;

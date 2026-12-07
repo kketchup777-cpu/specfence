@@ -5,10 +5,10 @@
  * that the gate generalises beyond the single demo path quoted in the video.
  */
 
-import { compileContext } from '../src/core/compiler.ts';
-import { verifyChange } from '../src/core/verifier.ts';
-import { demoSnapshot } from '../fixtures/snapshot.ts';
-import { scenarios } from '../fixtures/scenarios.ts';
+import { compileContext } from '../src/core/compiler';
+import { verifyChange } from '../src/core/verifier';
+import { demoSnapshot } from '../fixtures/snapshot';
+import { scenarios } from '../fixtures/scenarios';
 
 let failures = 0;
 const rows: string[] = [];

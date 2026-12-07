@@ -9,11 +9,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compileContext } from '../src/core/compiler.ts';
-import { evaluate, failedCheckIds, rankChecks, summarize, verifyChange } from '../src/core/verifier.ts';
-import { parseUnifiedDiff } from '../src/core/diff.ts';
-import { baselineDiff, baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
-import type { ChangeProposal, SiteSnapshot } from '../src/core/types.ts';
+import { compileContext } from '../src/core/compiler';
+import { evaluate, failedCheckIds, rankChecks, summarize, verifyChange } from '../src/core/verifier';
+import { parseUnifiedDiff } from '../src/core/diff';
+import { baselineDiff, baselineProposal, demoSnapshot } from '../fixtures/snapshot';
+import type { ChangeProposal, SiteSnapshot } from '../src/core/types';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const NOW = demoSnapshot.now;

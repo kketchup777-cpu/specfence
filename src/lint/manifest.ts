@@ -12,8 +12,8 @@
  *      would deploy fine and then fail at call time.
  */
 
-import { parseYaml, asMap, asString, asStringArray } from './yaml.ts';
-import type { LintFinding, ManifestLintReport } from '../core/types.ts';
+import { parseYaml, asMap, asString, asStringArray } from './yaml';
+import type { LintFinding, ManifestLintReport } from '../core/types';
 
 export interface ManifestLintInput {
   manifestYaml: string;
@@ -46,10 +46,19 @@ const TWG_SCOPE = /^read:graph:[a-z-]+:(atlassian|jira|confluence)$/;
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
- * Forge handlers are written without an extension (`src/forge/actions.verifyChangeAction`)
- * and the bundler resolves the source itself. Probing candidates keeps the lint honest about
- * "the file is there" without pretending the manifest must name a `.ts` file.
+ * Forge resolves `function.handler` **relative to `src/`**, and without an extension:
+ * `forge/resolvers.handler` means `src/forge/resolvers.ts`, export `handler`.
+ *
+ * This is empirically verified against Forge CLI 16.1.0 (a repo-root-relative path such as
+ * `src/forge/resolvers.ts` fails `valid-module-required`, and so does any subdirectory form
+ * once the `src/` prefix is included). The linter encodes the same rule so the offline gate
+ * cannot disagree with the platform.
  */
+export function forgeHandlerPath(handler: string): string {
+  const [modulePath] = String(handler).split('.');
+  return `src/${modulePath}`;
+}
+
 function resolveSource(exists: ((p: string) => boolean) | undefined, path: string): boolean {
   if (!exists) return true;
   if (path.endsWith('/') || !/\.(ts|tsx|js|mjs|json|html|svg)$/.test(path)) {
@@ -108,6 +117,19 @@ export function lintManifest(input: ManifestLintInput): ManifestLintReport {
   const app = asMap(manifest.app);
   const modules = asMap(manifest.modules);
   const permissions = asMap(manifest.permissions);
+
+  // Declared resources, needed by agents (prompt resources) and UI modules.
+  const resourcePaths = new Map<string, string>();
+  for (const [i, raw] of (Array.isArray(manifest.resources) ? manifest.resources : []).entries()) {
+    const resource = asMap(raw);
+    const key = asString(resource.key);
+    const path = asString(resource.path);
+    if (!key || !path) {
+      error('RESOURCE_INCOMPLETE', 'resources entries need `key` and `path`.', `resources[${i}]`);
+      continue;
+    }
+    resourcePaths.set(key, path);
+  }
 
   /* ------------------------------ app block ------------------------------ */
   const appId = asString(app.id);
@@ -195,7 +217,7 @@ export function lintManifest(input: ManifestLintInput): ManifestLintReport {
         `modules.function[${i}]`,
       );
     } else {
-      const [file] = handler.split('.');
+      const file = forgeHandlerPath(handler);
       if (!resolveSource(input.exists, file)) {
         error(
           'FUNCTION_HANDLER_MISSING_FILE',
@@ -342,9 +364,22 @@ export function lintManifest(input: ManifestLintInput): ManifestLintReport {
     if (!prompt) {
       error('AGENT_PROMPT_MISSING', 'rovo:agent.prompt is required (inline or resource:...).', where);
     } else if (prompt.startsWith('resource:')) {
-      const file = prompt.split(';')[1] ?? '';
-      if (!resolveSource(input.exists, file)) {
-        error('AGENT_PROMPT_RESOURCE_MISSING', `prompt resource '${file}' does not exist.`, where);
+      // `resource:<key>;<path>` — the key must be declared and the path must exist under it.
+      const [, rest = ''] = prompt.split(';');
+      const key = prompt.slice('resource:'.length).split(';')[0];
+      const base = resourcePaths.get(key);
+      if (!base) {
+        error(
+          'AGENT_PROMPT_RESOURCE_UNDECLARED',
+          `prompt resource key '${key}' is not declared in the top-level resources block.`,
+          where,
+        );
+      } else if (!resolveSource(input.exists, `${base}/${rest}`)) {
+        error(
+          'AGENT_PROMPT_RESOURCE_MISSING',
+          `prompt resource '${base}/${rest}' does not exist.`,
+          where,
+        );
       }
     }
     for (const actionKey of asStringArray(agent.actions)) {
@@ -365,19 +400,6 @@ export function lintManifest(input: ManifestLintInput): ManifestLintReport {
         );
       }
     }
-  }
-
-  /* ------------------------------- resources ---------------------------- */
-  const resourcePaths = new Map<string, string>();
-  for (const [i, raw] of (Array.isArray(manifest.resources) ? manifest.resources : []).entries()) {
-    const resource = asMap(raw);
-    const key = asString(resource.key);
-    const path = asString(resource.path);
-    if (!key || !path) {
-      error('RESOURCE_INCOMPLETE', 'resources entries need `key` and `path`.', `resources[${i}]`);
-      continue;
-    }
-    resourcePaths.set(key, path);
   }
 
   /* ------------------------------- UI modules --------------------------- */

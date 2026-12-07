@@ -12,38 +12,59 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const payloadPath = join(repoRoot, 'src', 'ui', 'panel-data.json');
-const before = readFileSync(payloadPath, 'utf8');
+const workspacePath = join(repoRoot, 'demo', 'workspace.json');
+const samplePath = join(repoRoot, 'demo', 'panel-sample.json');
 
-execFileSync(process.execPath, [join(repoRoot, 'scripts', 'build-demo.ts')], {
-  cwd: repoRoot,
-  stdio: 'pipe',
-});
+const beforeWorkspace = readFileSync(workspacePath, 'utf8');
+const beforeSample = readFileSync(samplePath, 'utf8');
 
-const after = readFileSync(payloadPath, 'utf8');
-if (before !== after) {
-  console.error('FAIL: src/ui/panel-data.json was stale; the fresh build differs.');
+execFileSync(
+  process.execPath,
+  ['--no-deprecation', '--import', './scripts/resolve-ts.mjs', 'scripts/build-demo.ts'],
+  { cwd: repoRoot, stdio: 'pipe' },
+);
+
+if (readFileSync(workspacePath, 'utf8') !== beforeWorkspace) {
+  console.error('FAIL: demo/workspace.json was stale; the fresh build differs.');
   console.error('      Run `npm run build:demo` and commit the result.');
   process.exit(1);
 }
-
-const payload = JSON.parse(after) as {
-  report: { verdict: string; counts: { active: number; failed: number } };
-  receipt: { hash: string };
-  sabotage: { passed: boolean; detectionRate: number; violations: number };
-};
-
-if (!payload.sabotage.passed || payload.sabotage.detectionRate !== 1) {
-  console.error('FAIL: the committed payload contains a failing sabotage self-test');
+if (readFileSync(samplePath, 'utf8') !== beforeSample) {
+  console.error('FAIL: demo/panel-sample.json was stale.');
   process.exit(1);
 }
-if (payload.report.counts.active < 10) {
-  console.error(`FAIL: only ${payload.report.counts.active} invariants in the demo; the demo is too thin`);
+
+const sample = JSON.parse(beforeSample) as {
+  state: string;
+  report: { verdict: string; counts: { active: number; failed: number } } | null;
+  compiled: { invariants: unknown[] };
+};
+
+// The demo must open on a failing draft with a real rule set: that is the whole product claim.
+if (sample.state !== 'checked' && sample.state !== 'sample') {
+  console.error(`FAIL: demo panel state is '${sample.state}', expected a checked submission`);
+  process.exit(1);
+}
+if (!sample.report || sample.report.verdict !== 'FAIL') {
+  console.error('FAIL: the demo does not open on a failing submission');
+  process.exit(1);
+}
+if (sample.compiled.invariants.length < 10) {
+  console.error(`FAIL: only ${sample.compiled.invariants.length} invariants in the demo; too thin`);
+  process.exit(1);
+}
+
+const workspace = JSON.parse(beforeWorkspace) as {
+  drill: { violations: number; passed: boolean; detectionRate: number };
+};
+
+if (!workspace.drill.passed || workspace.drill.detectionRate !== 1) {
+  console.error('FAIL: the committed demo contains a failing sabotage self-test');
   process.exit(1);
 }
 
 console.log(
-  `payload current · verdict ${payload.report.verdict} · ` +
-    `${payload.report.counts.active} invariants · ${payload.sabotage.violations} sabotage cases · ` +
-    `receipt ${payload.receipt.hash.slice(0, 12)}`,
+  `demo current · panel state ${sample.state} · verdict ${sample.report.verdict} ` +
+    `(${sample.report.counts.failed} fail / ${sample.compiled.invariants.length} rules) · ` +
+    `${workspace.drill.violations} sabotage cases`,
 );

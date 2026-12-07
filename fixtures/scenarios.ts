@@ -11,8 +11,8 @@
  * interesting answer.
  */
 
-import type { ChangeProposal, SiteSnapshot } from '../src/core/types.ts';
-import { demoSnapshot } from './snapshot.ts';
+import type { ChangeProposal, SiteSnapshot } from '../src/core/types';
+import { demoSnapshot } from './snapshot';
 
 const NOW = demoSnapshot.now;
 

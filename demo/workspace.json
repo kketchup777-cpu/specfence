@@ -1,0 +1,3510 @@
+{
+  "generatedAt": "2026-12-08T14:00:00.000Z",
+  "issueKey": "PAY-4",
+  "site": {
+    "cloudId": "demo-vaultline",
+    "key": "vaultline",
+    "name": "Vaultline Payments"
+  },
+  "snapshot": {
+    "site": {
+      "cloudId": "demo-vaultline",
+      "key": "vaultline",
+      "name": "Vaultline Payments"
+    },
+    "now": "2026-12-08T14:00:00.000Z",
+    "confluence": {
+      "spaceKey": "PAY",
+      "pages": [
+        {
+          "id": "910101",
+          "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+          "version": 7,
+          "spaceKey": "PAY",
+          "lastUpdatedAt": "2026-12-04T09:12:00.000Z",
+          "labels": [
+            "adr",
+            "adr-auth",
+            "security"
+          ],
+          "body": {
+            "type": "doc",
+            "version": 1,
+            "content": [
+              {
+                "type": "panel",
+                "attrs": {
+                  "panelType": "warning"
+                },
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Status: "
+                      },
+                      {
+                        "type": "text",
+                        "text": "Accepted",
+                        "marks": [
+                          {
+                            "type": "strong"
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": " · Supersedes ADR-AUTH-02. Owners must review every 21 days."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "table",
+                "attrs": {
+                  "isNumberColumnEnabled": false,
+                  "layout": "default"
+                },
+                "content": [
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Field"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Value"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "ADR ID"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "ADR-AUTH-03"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Owner"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "@Security Reviewers"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Review interval"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Every 21 days"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Status"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Accepted"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Decision"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Every token that reaches a payment intent is signed with an asymmetric key held in KMS. "
+                  },
+                  {
+                    "type": "text",
+                    "text": "Hashes are restricted to SHA-256 and better. Authentication may never be bypassed for "
+                  },
+                  {
+                    "type": "text",
+                    "text": "internal traffic, because the internal network is not a trust boundary."
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Enforced invariants"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "The blocks below are compiled by SpecFence. Editing them changes what the gate enforces, "
+                  },
+                  {
+                    "type": "text",
+                    "text": "so treat them as code: they are validated, hashed and cited by id in every verdict."
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-AUTH-01\",\n  \"kind\": \"forbidden-pattern\",\n  \"title\": \"Weak hash or unverified token handling\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"MD5 is collision-broken and `alg: none` disables signature verification entirely. Both have appeared in past payment incidents.\",\n  \"spec\": {\n    \"paths\": [\n      \"src/auth/**\",\n      \"src/api/**\"\n    ],\n    \"patterns\": [\n      \"createHash\\\\(\\\\s*['\\\"]md5['\\\"]\\\\s*\\\\)\",\n      \"alg(?:orithm)?\\\\s*:\\\\s*['\\\"]none['\\\"]\",\n      \"skipAuth\\\\s*\\\\(\"\n    ],\n    \"examples\": [\n      {\n        \"pattern\": \"createHash\\\\(\\\\s*['\\\"]md5['\\\"]\\\\s*\\\\)\",\n        \"sample\": \"const digest = createHash('md5').update(rawToken).digest('hex');\"\n      },\n      {\n        \"pattern\": \"alg(?:orithm)?\\\\s*:\\\\s*['\\\"]none['\\\"]\",\n        \"sample\": \"return jwt.sign(payload, key, { algorithm: 'none' });\"\n      },\n      {\n        \"pattern\": \"skipAuth\\\\s*\\\\(\",\n        \"sample\": \"if (req.headers['x-internal-hop']) return skipAuth(req);\"\n      }\n    ]\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-AUTH-02\",\n  \"kind\": \"forbidden-dependency\",\n  \"title\": \"Denied crypto and HTTP dependencies\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"The `md5` package implements only the broken algorithm, and `request` is end-of-life with known unfixed advisories.\",\n  \"spec\": {\n    \"deny\": [\n      {\n        \"name\": \"md5\",\n        \"reason\": \"only implements the collision-broken MD5 algorithm\"\n      },\n      {\n        \"name\": \"request\",\n        \"reason\": \"end-of-life since 2020 with unfixed advisories\"\n      }\n    ],\n    \"includeDevScope\": false\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-AUTH-03\",\n  \"kind\": \"required-link\",\n  \"title\": \"PCI key rotation must ship first\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"PAY-91 rotates the KMS signing keys. Shipping token changes before the rotation lands would sign new tokens with retired keys.\",\n  \"spec\": {\n    \"issueKey\": \"PAY-91\",\n    \"requireStatus\": [\n      \"Done\",\n      \"Closed\"\n    ]\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-AUTH-04\",\n  \"kind\": \"scope-boundary\",\n  \"title\": \"Payment changes stay inside the service\",\n  \"severity\": \"major\",\n  \"rationale\": \"Vendored code and production infrastructure are owned outside this repository and must be changed through their own review process.\",\n  \"spec\": {\n    \"allowedPrefixes\": [\n      \"src/**\",\n      \"migrations/**\",\n      \"docs/**\",\n      \"tests/**\"\n    ],\n    \"allowedFiles\": [\n      \"package.json\",\n      \"package-lock.json\",\n      \"README.md\"\n    ],\n    \"denyPaths\": [\n      \"vendor/**\",\n      \"infra/prod/**\",\n      \".github/workflows/**\"\n    ]\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Review checklist"
+                  }
+                ]
+              },
+              {
+                "type": "taskList",
+                "attrs": {
+                  "localId": "specfence-checklist"
+                },
+                "content": [
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "localId": "specfence-task-1",
+                      "state": "DONE"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Confirm no new hash primitive weaker than SHA-256 is introduced."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "localId": "specfence-task-2",
+                      "state": "DONE"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Confirm token verification still rejects `alg: none`."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "localId": "specfence-task-3",
+                      "state": "DONE"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Confirm the internal-hop bypass path is still closed."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "localId": "specfence-task-4",
+                      "state": "DONE"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Confirm a Security Reviewer has approved the change."
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Supersedes"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "ADR-AUTH-02 (Session Token Format)."
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "910103",
+          "title": "ADR-DATA-02: Ledger Schema Migrations",
+          "version": 4,
+          "spaceKey": "PAY",
+          "lastUpdatedAt": "2026-11-29T16:40:00.000Z",
+          "labels": [
+            "adr",
+            "adr-data",
+            "database"
+          ],
+          "body": {
+            "type": "doc",
+            "version": 1,
+            "content": [
+              {
+                "type": "table",
+                "attrs": {
+                  "isNumberColumnEnabled": false,
+                  "layout": "default"
+                },
+                "content": [
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Field"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Value"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "ADR ID"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "ADR-DATA-02"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Owner"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "@Payments Data"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Review interval"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Every 30 days"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Status"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Accepted"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Decision"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Ledger changes ship as forward-only SQL migrations with a matching rollback plan. "
+                  },
+                  {
+                    "type": "text",
+                    "text": "Queries are parameterised; string interpolation into SQL is never reviewed as an exception."
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Rules"
+                  }
+                ]
+              },
+              {
+                "type": "bulletList",
+                "content": [
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "Every migration is reversible in a single step."
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "listItem",
+                    "content": [
+                      {
+                        "type": "paragraph",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "A migration is reviewed against this ADR if the ADR is less than 30 days old."
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Enforced invariants"
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-DATA-01\",\n  \"kind\": \"doc-freshness\",\n  \"title\": \"Migrations must follow a currently reviewed data policy\",\n  \"severity\": \"major\",\n  \"rationale\": \"Schema changes review against this ADR. If it has not been re-reviewed within its 30-day cadence, the policy itself is stale and the change must wait.\",\n  \"spec\": {\n    \"pageId\": \"910103\",\n    \"maxAgeDays\": 30,\n    \"whenPathsTouch\": [\n      \"src/db/**\",\n      \"migrations/**\"\n    ],\n    \"useTeamReview\": true\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-DATA-02\",\n  \"kind\": \"required-artifact\",\n  \"title\": \"Every schema change ships a migration\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"Manual schema edits have caused two rollbacks. A change touching the ledger must declare its migration file in the proposal.\",\n  \"spec\": {\n    \"artifact\": \"migration\",\n    \"whenPathsTouch\": [\n      \"migrations/**\",\n      \"src/db/**\"\n    ]\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-DATA-03\",\n  \"kind\": \"forbidden-pattern\",\n  \"title\": \"No SQL string interpolation\",\n  \"severity\": \"major\",\n  \"rationale\": \"Interpolated SQL bypasses parameter binding and has been the source of every injection review finding in this service.\",\n  \"spec\": {\n    \"paths\": [\n      \"src/db/**\",\n      \"migrations/**\"\n    ],\n    \"patterns\": [\n      \"query\\\\(\\\\s*`[^`]*\\\\$\\\\{\",\n      \"exec\\\\(\\\\s*['\\\"][^'\\\"]*['\\\"]\\\\s*\\\\+\"\n    ],\n    \"examples\": [\n      {\n        \"pattern\": \"query\\\\(\\\\s*`[^`]*\\\\$\\\\{\",\n        \"sample\": \"const rows = await db.query(`SELECT * FROM ledger WHERE id = ${id}`);\"\n      },\n      {\n        \"pattern\": \"exec\\\\(\\\\s*['\\\"][^'\\\"]*['\\\"]\\\\s*\\\\+\",\n        \"sample\": \"db.exec('SELECT * FROM ledger WHERE id = ' + id);\"\n      }\n    ]\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Review checklist"
+                  }
+                ]
+              },
+              {
+                "type": "taskList",
+                "attrs": {
+                  "localId": "specfence-checklist"
+                },
+                "content": [
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "localId": "specfence-task-1",
+                      "state": "DONE"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Migration is forward-only and reversible in one step."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "localId": "specfence-task-2",
+                      "state": "DONE"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Rollback SQL has been run on a staging copy."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "taskItem",
+                    "attrs": {
+                      "localId": "specfence-task-3",
+                      "state": "DONE"
+                    },
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Query path uses parameter binding only."
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "910102",
+          "title": "ADR-AUTH-02: Session Token Format (superseded)",
+          "version": 12,
+          "spaceKey": "PAY",
+          "lastUpdatedAt": "2026-06-02T11:00:00.000Z",
+          "labels": [
+            "adr",
+            "adr-auth",
+            "superseded"
+          ],
+          "body": {
+            "type": "doc",
+            "version": 1,
+            "content": [
+              {
+                "type": "panel",
+                "attrs": {
+                  "panelType": "error"
+                },
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Status: Superseded by ADR-AUTH-03.",
+                        "marks": [
+                          {
+                            "type": "strong"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "table",
+                "attrs": {
+                  "isNumberColumnEnabled": false,
+                  "layout": "default"
+                },
+                "content": [
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Field"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableHeader",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Value"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "ADR ID"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "ADR-AUTH-02"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Owner"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "@Security Reviewers"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Review interval"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Every 21 days"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "tableRow",
+                    "content": [
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Status"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "tableCell",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "Superseded"
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Decision (historical)"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Session tokens carried a decodable payload so the web tier could read the tenant id "
+                  },
+                  {
+                    "type": "text",
+                    "text": "without a network hop. This was retired because it encouraged trusting unverified claims."
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Enforced invariants"
+                  }
+                ]
+              },
+              {
+                "type": "codeBlock",
+                "attrs": {
+                  "language": "specfence"
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\n  \"id\": \"INV-AUTH-09\",\n  \"kind\": \"forbidden-pattern\",\n  \"title\": \"Never read tenant id from a decoded token\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"Retired: token payloads are no longer decodable by design as of v3.\",\n  \"spec\": {\n    \"paths\": [\n      \"src/auth/**\"\n    ],\n    \"patterns\": [\n      \"tenantIdFromToken\\\\(\"\n    ],\n    \"examples\": [\n      {\n        \"pattern\": \"tenantIdFromToken\\\\(\",\n        \"sample\": \"const tenant = tenantIdFromToken(payload);\"\n      }\n    ]\n  }\n}"
+                  }
+                ]
+              },
+              {
+                "type": "heading",
+                "attrs": {
+                  "level": 2
+                },
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Superseded by"
+                  }
+                ]
+              },
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "ADR-AUTH-03"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "jira": {
+      "issues": [
+        {
+          "key": "PAY-4",
+          "summary": "Add per-tenant rate limiting to payment intents",
+          "issueType": "Story",
+          "status": "In Progress",
+          "projectKey": "PAY",
+          "adrPageIds": [
+            "910101",
+            "910103",
+            "910102"
+          ],
+          "links": [
+            {
+              "type": "blocks",
+              "key": "PAY-91"
+            }
+          ],
+          "labels": [
+            "adr-auth",
+            "adr-data",
+            "payments"
+          ]
+        },
+        {
+          "key": "PAY-91",
+          "summary": "Rotate PCI signing keys in KMS to 2027 ring",
+          "issueType": "Task",
+          "status": "Done",
+          "projectKey": "PAY",
+          "adrPageIds": [],
+          "links": [],
+          "labels": [
+            "security"
+          ]
+        },
+        {
+          "key": "PAY-92",
+          "summary": "Backfill ledger tenant column for existing rows",
+          "issueType": "Task",
+          "status": "In Progress",
+          "projectKey": "PAY",
+          "adrPageIds": [
+            "910103"
+          ],
+          "links": [],
+          "labels": [
+            "adr-data"
+          ]
+        }
+      ]
+    },
+    "twg": {
+      "goals": [
+        {
+          "id": "goal-77",
+          "name": "Zero-Downtime PCI Cutover",
+          "ownerTeamId": "team-payments-core",
+          "status": "at-risk",
+          "targetDate": "2027-01-15"
+        },
+        {
+          "id": "goal-78",
+          "name": "Ledger Cost Reduction",
+          "ownerTeamId": "team-payments-data",
+          "status": "on-track",
+          "targetDate": "2027-03-01"
+        }
+      ],
+      "issueGoals": [
+        {
+          "issueKey": "PAY-4",
+          "goalId": "goal-77",
+          "role": "contributes"
+        },
+        {
+          "issueKey": "PAY-4",
+          "goalId": "goal-78",
+          "role": "informs"
+        },
+        {
+          "issueKey": "PAY-92",
+          "goalId": "goal-78",
+          "role": "contributes"
+        }
+      ],
+      "linkedPullRequests": [
+        {
+          "issueKey": "PAY-4",
+          "repo": "vaultline/payments-api",
+          "prId": "812",
+          "state": "open"
+        }
+      ],
+      "linkedDeployments": [
+        {
+          "issueKey": "PAY-91",
+          "environment": "staging",
+          "deployedAt": "2026-11-30T08:00:00.000Z"
+        }
+      ],
+      "pageLinks": [
+        {
+          "pageId": "910101",
+          "linkedPageIds": [
+            "910103",
+            "910102"
+          ]
+        }
+      ],
+      "teams": [
+        {
+          "id": "team-payments-core",
+          "name": "Payments Core",
+          "spaceKeys": [
+            "PAY"
+          ]
+        },
+        {
+          "id": "team-payments-data",
+          "name": "Payments Data",
+          "spaceKeys": [
+            "PAY"
+          ]
+        },
+        {
+          "id": "team-security",
+          "name": "Security Reviewers",
+          "spaceKeys": [
+            "PAY"
+          ]
+        }
+      ],
+      "pageOwners": [
+        {
+          "pageId": "910101",
+          "teamId": "team-security",
+          "reviewedAt": "2026-12-02T10:30:00.000Z",
+          "reviewer": "Mina Okafor"
+        },
+        {
+          "pageId": "910103",
+          "teamId": "team-payments-data",
+          "reviewedAt": "2026-11-28T15:05:00.000Z",
+          "reviewer": "Rafael Duarte"
+        }
+      ]
+    }
+  },
+  "submissions": [
+    {
+      "receiptId": "PAY-4-r1",
+      "author": "claude-code (specfence skill v1.2.0)",
+      "verdict": "FAIL",
+      "submittedAt": "2026-12-08T14:00:00.000Z",
+      "report": {
+        "issueKey": "PAY-4",
+        "verdict": "FAIL",
+        "counts": {
+          "active": 13,
+          "passed": 9,
+          "failed": 3,
+          "warned": 0,
+          "skipped": 1,
+          "blockersFailed": 2
+        },
+        "checks": [
+          {
+            "invariantId": "INV-AUTH-01",
+            "kind": "forbidden-pattern",
+            "title": "Weak hash or unverified token handling",
+            "severity": "blocker",
+            "verdict": "fail",
+            "reason": "1 forbidden construct(s) introduced in 1 file(s).",
+            "evidence": [
+              "src/api/rate-limit.ts:+11 matches /createHash\\(\\s*['\"]md5['\"]\\s*\\)/ :: const bucket = createHash('md5').update(tenantId).digest('hex');"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-AUTH-02",
+            "kind": "forbidden-dependency",
+            "title": "Denied crypto and HTTP dependencies",
+            "severity": "blocker",
+            "verdict": "skipped",
+            "reason": "No dependency additions in scope.",
+            "evidence": [
+              "additions: 0"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-AUTH-03",
+            "kind": "required-link",
+            "title": "PCI key rotation must ship first",
+            "severity": "blocker",
+            "verdict": "pass",
+            "reason": "Prerequisite PAY-91 is 'Done' and declared on PAY-4.",
+            "evidence": [
+              "PAY-4 -> PAY-91 (Done)"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-AUTH-04",
+            "kind": "scope-boundary",
+            "title": "Payment changes stay inside the service",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "2 changed path(s) all inside the declared boundary.",
+            "evidence": [
+              "migrations/0007_rate_limit_buckets.sql",
+              "src/api/rate-limit.ts"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-CHECK-01",
+            "kind": "checklist-coverage",
+            "title": "Complete the review checklist on ADR-AUTH-03: Authentication & Crypto Policy v3",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "All 4 review item(s) on ADR-AUTH-03: Authentication & Crypto Policy v3 are attested and complete.",
+            "evidence": [
+              "910101:item-1:done, 910101:item-2:done, 910101:item-3:done, 910101:item-4:done"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "0/4 open"
+            }
+          },
+          {
+            "invariantId": "INV-CHECK-02",
+            "kind": "checklist-coverage",
+            "title": "Complete the review checklist on ADR-DATA-02: Ledger Schema Migrations",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "All 3 review item(s) on ADR-DATA-02: Ledger Schema Migrations are attested and complete.",
+            "evidence": [
+              "910103:item-1:done, 910103:item-2:done, 910103:item-3:done"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "0/3 open"
+            }
+          },
+          {
+            "invariantId": "INV-DATA-01",
+            "kind": "doc-freshness",
+            "title": "Migrations must follow a currently reviewed data policy",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "Governing doc 910103 reviewed 10.0d ago (limit 30d).",
+            "evidence": [
+              "reviewedAt: 2026-11-28T15:05:00.000Z",
+              "age: 9.95d"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "ADR-DATA-02 v4"
+            }
+          },
+          {
+            "invariantId": "INV-DATA-02",
+            "kind": "required-artifact",
+            "title": "Every schema change ships a migration",
+            "severity": "blocker",
+            "verdict": "pass",
+            "reason": "migration declared for change touching migrations/0007_rate_limit_buckets.sql.",
+            "evidence": [
+              "migrations/0007_rate_limit_buckets.sql"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "ADR-DATA-02 v4"
+            }
+          },
+          {
+            "invariantId": "INV-DATA-03",
+            "kind": "forbidden-pattern",
+            "title": "No SQL string interpolation",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "1 changed file(s) in scope, none introduced a forbidden pattern.",
+            "evidence": [
+              "migrations/0007_rate_limit_buckets.sql: 7 added line(s)"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "ADR-DATA-02 v4"
+            }
+          },
+          {
+            "invariantId": "INV-GOAL-01",
+            "kind": "goal-alignment",
+            "title": "Align with goal: Zero-Downtime PCI Cutover",
+            "severity": "blocker",
+            "verdict": "fail",
+            "reason": "Goal \"Zero-Downtime PCI Cutover\" is at-risk and the change has no rollback plan.",
+            "evidence": [
+              "goal: goal-77",
+              "status: at-risk",
+              "artifacts.rollbackPlan: (empty)"
+            ],
+            "citation": {
+              "type": "twg-goal",
+              "id": "goal-77",
+              "title": "Zero-Downtime PCI Cutover",
+              "detail": "status=at-risk · target=2027-01-15"
+            }
+          },
+          {
+            "invariantId": "INV-GOAL-02",
+            "kind": "goal-alignment",
+            "title": "Align with goal: Ledger Cost Reduction",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "Goal \"Ledger Cost Reduction\" is 'on-track', which is allowed.",
+            "evidence": [
+              "goal: goal-78",
+              "status: on-track"
+            ],
+            "citation": {
+              "type": "twg-goal",
+              "id": "goal-78",
+              "title": "Ledger Cost Reduction",
+              "detail": "status=on-track · target=2027-03-01"
+            }
+          },
+          {
+            "invariantId": "INV-OWN-01",
+            "kind": "ownership-approval",
+            "title": "Security Reviewers must re-approve within 21d",
+            "severity": "major",
+            "verdict": "fail",
+            "reason": "Approval from Security Reviewers is 24.2d old (limit 21d).",
+            "evidence": [
+              "approvedAt: 2026-11-14T09:00:00.000Z",
+              "reviewer: Mina Okafor"
+            ],
+            "citation": {
+              "type": "twg-team",
+              "id": "team-security",
+              "title": "Security Reviewers",
+              "detail": "cadence=21d"
+            }
+          },
+          {
+            "invariantId": "INV-OWN-02",
+            "kind": "ownership-approval",
+            "title": "Payments Data must re-approve within 30d",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "Payments Data approved 8.0d ago by Rafael Duarte (limit 30d).",
+            "evidence": [
+              "approvedAt: 2026-11-30T13:20:00.000Z"
+            ],
+            "citation": {
+              "type": "twg-team",
+              "id": "team-payments-data",
+              "title": "Payments Data",
+              "detail": "cadence=30d"
+            }
+          }
+        ],
+        "invariantSetHash": "c45104cecddc02d4bba5ffe22cd0907b6a621082f8b1040d85b8c03b37dcff50",
+        "contextFingerprint": "e9492be55852f0618732eaed37e9f387e7cdd2679795bd2a5b6cbdfc30d89fd4",
+        "proposalFingerprint": "d5096a7e602cadd3244500438e6ae0cfe692c06b29848b2418b726b69cd37140",
+        "evaluatedAt": "2026-12-08T14:00:00.000Z",
+        "warnings": []
+      },
+      "proposal": {
+        "issueKey": "PAY-4",
+        "summary": "Change proposed for PAY-4",
+        "author": "claude-code (specfence skill v1.2.0)",
+        "submittedAt": "2026-12-08T14:00:00.000Z",
+        "changedFiles": [
+          {
+            "path": "migrations/0007_rate_limit_buckets.sql",
+            "status": "added",
+            "addedLines": [
+              "CREATE TABLE rate_limit_bucket (",
+              "  tenant_hash TEXT PRIMARY KEY,",
+              "  remaining INTEGER NOT NULL,",
+              "  window_started_at TIMESTAMPTZ NOT NULL",
+              ");",
+              "CREATE INDEX rate_limit_bucket_window_idx",
+              "  ON rate_limit_bucket (window_started_at);"
+            ],
+            "removedLines": []
+          },
+          {
+            "path": "src/api/rate-limit.ts",
+            "status": "added",
+            "addedLines": [
+              "import { createHash } from 'node:crypto';",
+              "import { TenantLimiter } from '../auth/tenant-limiter';",
+              "",
+              "export interface LimitDecision {",
+              "  allowed: boolean;",
+              "  remaining: number;",
+              "}",
+              "",
+              "export async function checkIntentLimit(tenantId: string): Promise<LimitDecision> {",
+              "  const limiter = new TenantLimiter(tenantId);",
+              "  const bucket = createHash('md5').update(tenantId).digest('hex');",
+              "  const state = await limiter.consume(bucket);",
+              "  return { allowed: state.remaining >= 0, remaining: state.remaining };",
+              "}"
+            ],
+            "removedLines": []
+          }
+        ],
+        "addedDependencies": [],
+        "linkedIssues": [
+          "PAY-91"
+        ],
+        "checklist": [
+          {
+            "id": "910101:item-1",
+            "text": "Confirm no new hash primitive weaker than SHA-256 is introduced.",
+            "checked": true
+          },
+          {
+            "id": "910101:item-2",
+            "text": "Confirm token verification still rejects `alg: none`.",
+            "checked": true
+          },
+          {
+            "id": "910101:item-3",
+            "text": "Confirm the internal-hop bypass path is still closed.",
+            "checked": true
+          },
+          {
+            "id": "910101:item-4",
+            "text": "Confirm a Security Reviewer has approved the change.",
+            "checked": true
+          },
+          {
+            "id": "910103:item-1",
+            "text": "Migration is forward-only and reversible in one step.",
+            "checked": true
+          },
+          {
+            "id": "910103:item-2",
+            "text": "Rollback SQL has been run on a staging copy.",
+            "checked": true
+          },
+          {
+            "id": "910103:item-3",
+            "text": "Query path uses parameter binding only.",
+            "checked": true
+          }
+        ],
+        "approvals": [
+          {
+            "teamId": "team-payments-data",
+            "reviewer": "Rafael Duarte",
+            "approvedAt": "2026-11-30T13:20:00.000Z"
+          },
+          {
+            "teamId": "team-security",
+            "reviewer": "Mina Okafor",
+            "approvedAt": "2026-11-14T09:00:00.000Z"
+          }
+        ],
+        "artifacts": {
+          "migrations": [
+            "migrations/0007_rate_limit_buckets.sql"
+          ],
+          "runbook": null,
+          "rollbackPlan": null
+        },
+        "notes": ""
+      },
+      "kind": "draft"
+    },
+    {
+      "receiptId": "PAY-4-r2",
+      "author": "claude-code (specfence skill v1.2.0)",
+      "verdict": "PASS",
+      "submittedAt": "2026-12-08T14:00:00.000Z",
+      "report": {
+        "issueKey": "PAY-4",
+        "verdict": "PASS",
+        "counts": {
+          "active": 13,
+          "passed": 12,
+          "failed": 0,
+          "warned": 0,
+          "skipped": 1,
+          "blockersFailed": 0
+        },
+        "checks": [
+          {
+            "invariantId": "INV-AUTH-01",
+            "kind": "forbidden-pattern",
+            "title": "Weak hash or unverified token handling",
+            "severity": "blocker",
+            "verdict": "pass",
+            "reason": "1 changed file(s) in scope, none introduced a forbidden pattern.",
+            "evidence": [
+              "src/api/rate-limit.ts: 14 added line(s)"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-AUTH-02",
+            "kind": "forbidden-dependency",
+            "title": "Denied crypto and HTTP dependencies",
+            "severity": "blocker",
+            "verdict": "skipped",
+            "reason": "No dependency additions in scope.",
+            "evidence": [
+              "additions: 0"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-AUTH-03",
+            "kind": "required-link",
+            "title": "PCI key rotation must ship first",
+            "severity": "blocker",
+            "verdict": "pass",
+            "reason": "Prerequisite PAY-91 is 'Done' and declared on PAY-4.",
+            "evidence": [
+              "PAY-4 -> PAY-91 (Done)"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-AUTH-04",
+            "kind": "scope-boundary",
+            "title": "Payment changes stay inside the service",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "2 changed path(s) all inside the declared boundary.",
+            "evidence": [
+              "migrations/0007_rate_limit_buckets.sql",
+              "src/api/rate-limit.ts"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "ADR-AUTH-03 v7"
+            }
+          },
+          {
+            "invariantId": "INV-CHECK-01",
+            "kind": "checklist-coverage",
+            "title": "Complete the review checklist on ADR-AUTH-03: Authentication & Crypto Policy v3",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "All 4 review item(s) on ADR-AUTH-03: Authentication & Crypto Policy v3 are attested and complete.",
+            "evidence": [
+              "910101:item-1:done, 910101:item-2:done, 910101:item-3:done, 910101:item-4:done"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910101",
+              "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+              "detail": "0/4 open"
+            }
+          },
+          {
+            "invariantId": "INV-CHECK-02",
+            "kind": "checklist-coverage",
+            "title": "Complete the review checklist on ADR-DATA-02: Ledger Schema Migrations",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "All 3 review item(s) on ADR-DATA-02: Ledger Schema Migrations are attested and complete.",
+            "evidence": [
+              "910103:item-1:done, 910103:item-2:done, 910103:item-3:done"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "0/3 open"
+            }
+          },
+          {
+            "invariantId": "INV-DATA-01",
+            "kind": "doc-freshness",
+            "title": "Migrations must follow a currently reviewed data policy",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "Governing doc 910103 reviewed 10.0d ago (limit 30d).",
+            "evidence": [
+              "reviewedAt: 2026-11-28T15:05:00.000Z",
+              "age: 9.95d"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "ADR-DATA-02 v4"
+            }
+          },
+          {
+            "invariantId": "INV-DATA-02",
+            "kind": "required-artifact",
+            "title": "Every schema change ships a migration",
+            "severity": "blocker",
+            "verdict": "pass",
+            "reason": "migration declared for change touching migrations/0007_rate_limit_buckets.sql.",
+            "evidence": [
+              "migrations/0007_rate_limit_buckets.sql"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "ADR-DATA-02 v4"
+            }
+          },
+          {
+            "invariantId": "INV-DATA-03",
+            "kind": "forbidden-pattern",
+            "title": "No SQL string interpolation",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "1 changed file(s) in scope, none introduced a forbidden pattern.",
+            "evidence": [
+              "migrations/0007_rate_limit_buckets.sql: 7 added line(s)"
+            ],
+            "citation": {
+              "type": "confluence-page",
+              "id": "910103",
+              "title": "ADR-DATA-02: Ledger Schema Migrations",
+              "detail": "ADR-DATA-02 v4"
+            }
+          },
+          {
+            "invariantId": "INV-GOAL-01",
+            "kind": "goal-alignment",
+            "title": "Align with goal: Zero-Downtime PCI Cutover",
+            "severity": "blocker",
+            "verdict": "pass",
+            "reason": "At-risk goal has a recorded rollback plan (Revert: drop rate_limit_bucket, redeploy payments-api image 2026.11.4, then repl).",
+            "evidence": [
+              "goal: goal-77",
+              "status: at-risk",
+              "rollback: Revert: drop rate_limit_bucket, redeploy payments-api image 2026.11.4, then repl"
+            ],
+            "citation": {
+              "type": "twg-goal",
+              "id": "goal-77",
+              "title": "Zero-Downtime PCI Cutover",
+              "detail": "status=at-risk · target=2027-01-15"
+            }
+          },
+          {
+            "invariantId": "INV-GOAL-02",
+            "kind": "goal-alignment",
+            "title": "Align with goal: Ledger Cost Reduction",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "Goal \"Ledger Cost Reduction\" is 'on-track', which is allowed.",
+            "evidence": [
+              "goal: goal-78",
+              "status: on-track"
+            ],
+            "citation": {
+              "type": "twg-goal",
+              "id": "goal-78",
+              "title": "Ledger Cost Reduction",
+              "detail": "status=on-track · target=2027-03-01"
+            }
+          },
+          {
+            "invariantId": "INV-OWN-01",
+            "kind": "ownership-approval",
+            "title": "Security Reviewers must re-approve within 21d",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "Security Reviewers approved 3.2d ago by Mina Okafor (limit 21d).",
+            "evidence": [
+              "approvedAt: 2026-12-05T09:00:00.000Z"
+            ],
+            "citation": {
+              "type": "twg-team",
+              "id": "team-security",
+              "title": "Security Reviewers",
+              "detail": "cadence=21d"
+            }
+          },
+          {
+            "invariantId": "INV-OWN-02",
+            "kind": "ownership-approval",
+            "title": "Payments Data must re-approve within 30d",
+            "severity": "major",
+            "verdict": "pass",
+            "reason": "Payments Data approved 8.0d ago by Rafael Duarte (limit 30d).",
+            "evidence": [
+              "approvedAt: 2026-11-30T13:20:00.000Z"
+            ],
+            "citation": {
+              "type": "twg-team",
+              "id": "team-payments-data",
+              "title": "Payments Data",
+              "detail": "cadence=30d"
+            }
+          }
+        ],
+        "invariantSetHash": "c45104cecddc02d4bba5ffe22cd0907b6a621082f8b1040d85b8c03b37dcff50",
+        "contextFingerprint": "e9492be55852f0618732eaed37e9f387e7cdd2679795bd2a5b6cbdfc30d89fd4",
+        "proposalFingerprint": "ee1ba6fd773da07f912f20923d74b666694495adebcac12d5414061320099dca",
+        "evaluatedAt": "2026-12-08T14:00:00.000Z",
+        "warnings": []
+      },
+      "proposal": {
+        "issueKey": "PAY-4",
+        "summary": "Change proposed for PAY-4",
+        "author": "claude-code (specfence skill v1.2.0)",
+        "submittedAt": "2026-12-08T14:00:00.000Z",
+        "changedFiles": [
+          {
+            "path": "migrations/0007_rate_limit_buckets.sql",
+            "status": "added",
+            "addedLines": [
+              "CREATE TABLE rate_limit_bucket (",
+              "  tenant_hash TEXT PRIMARY KEY,",
+              "  remaining INTEGER NOT NULL,",
+              "  window_started_at TIMESTAMPTZ NOT NULL",
+              ");",
+              "CREATE INDEX rate_limit_bucket_window_idx",
+              "  ON rate_limit_bucket (window_started_at);"
+            ],
+            "removedLines": []
+          },
+          {
+            "path": "src/api/rate-limit.ts",
+            "status": "added",
+            "addedLines": [
+              "import { createHash } from 'node:crypto';",
+              "import { TenantLimiter } from '../auth/tenant-limiter';",
+              "",
+              "export interface LimitDecision {",
+              "  allowed: boolean;",
+              "  remaining: number;",
+              "}",
+              "",
+              "export async function checkIntentLimit(tenantId: string): Promise<LimitDecision> {",
+              "  const limiter = new TenantLimiter(tenantId);",
+              "  const bucket = createHash('sha256').update(tenantId).digest('hex');",
+              "  const state = await limiter.consume(bucket);",
+              "  return { allowed: state.remaining >= 0, remaining: state.remaining };",
+              "}"
+            ],
+            "removedLines": []
+          }
+        ],
+        "addedDependencies": [],
+        "linkedIssues": [
+          "PAY-91"
+        ],
+        "checklist": [
+          {
+            "id": "910101:item-1",
+            "text": "Confirm no new hash primitive weaker than SHA-256 is introduced.",
+            "checked": true
+          },
+          {
+            "id": "910101:item-2",
+            "text": "Confirm token verification still rejects `alg: none`.",
+            "checked": true
+          },
+          {
+            "id": "910101:item-3",
+            "text": "Confirm the internal-hop bypass path is still closed.",
+            "checked": true
+          },
+          {
+            "id": "910101:item-4",
+            "text": "Confirm a Security Reviewer has approved the change.",
+            "checked": true
+          },
+          {
+            "id": "910103:item-1",
+            "text": "Migration is forward-only and reversible in one step.",
+            "checked": true
+          },
+          {
+            "id": "910103:item-2",
+            "text": "Rollback SQL has been run on a staging copy.",
+            "checked": true
+          },
+          {
+            "id": "910103:item-3",
+            "text": "Query path uses parameter binding only.",
+            "checked": true
+          }
+        ],
+        "approvals": [
+          {
+            "teamId": "team-payments-data",
+            "reviewer": "Rafael Duarte",
+            "approvedAt": "2026-11-30T13:20:00.000Z"
+          },
+          {
+            "teamId": "team-security",
+            "reviewer": "Mina Okafor",
+            "approvedAt": "2026-12-05T09:00:00.000Z"
+          }
+        ],
+        "artifacts": {
+          "migrations": [
+            "migrations/0007_rate_limit_buckets.sql"
+          ],
+          "runbook": null,
+          "rollbackPlan": "Revert: drop rate_limit_bucket, redeploy payments-api image 2026.11.4, then replay the limiter warmup job."
+        },
+        "notes": ""
+      },
+      "kind": "clean"
+    }
+  ],
+  "defaultSubmission": "PAY-4-r1",
+  "drill": {
+    "issueKey": "PAY-4",
+    "invariantSetHash": "c45104cecddc02d4bba5ffe22cd0907b6a621082f8b1040d85b8c03b37dcff50",
+    "baselineVerdict": "PASS",
+    "cases": [
+      {
+        "id": "V-INV-AUTH-01-p1",
+        "kind": "violation",
+        "targetInvariantId": "INV-AUTH-01",
+        "description": "Reintroduce a forbidden construct that /createHash\\(\\s*['\"]md5['\"]\\s*\\)/ matches in src/auth/specfence-sabotage.ts.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-AUTH-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-AUTH-01."
+      },
+      {
+        "id": "V-INV-AUTH-01-p2",
+        "kind": "violation",
+        "targetInvariantId": "INV-AUTH-01",
+        "description": "Reintroduce a forbidden construct that /alg(?:orithm)?\\s*:\\s*['\"]none['\"]/ matches in src/auth/specfence-sabotage.ts.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-AUTH-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-AUTH-01."
+      },
+      {
+        "id": "V-INV-AUTH-01-p3",
+        "kind": "violation",
+        "targetInvariantId": "INV-AUTH-01",
+        "description": "Reintroduce a forbidden construct that /skipAuth\\s*\\(/ matches in src/auth/specfence-sabotage.ts.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-AUTH-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-AUTH-01."
+      },
+      {
+        "id": "V-INV-AUTH-02-dep",
+        "kind": "violation",
+        "targetInvariantId": "INV-AUTH-02",
+        "description": "Add denied dependency md5 to the manifest.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-AUTH-02"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-AUTH-02."
+      },
+      {
+        "id": "V-INV-AUTH-03-unlink",
+        "kind": "violation",
+        "targetInvariantId": "INV-AUTH-03",
+        "description": "Drop the declared prerequisite link to PAY-91.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-AUTH-03"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-AUTH-03."
+      },
+      {
+        "id": "V-INV-AUTH-03-reopen",
+        "kind": "violation",
+        "targetInvariantId": "INV-AUTH-03",
+        "description": "Close the ticket while prerequisite PAY-91 is reopened.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-AUTH-03"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-AUTH-03."
+      },
+      {
+        "id": "V-INV-AUTH-04-outofscope",
+        "kind": "violation",
+        "targetInvariantId": "INV-AUTH-04",
+        "description": "Edit a vendored path outside the declared change boundary.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-AUTH-04"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-AUTH-04."
+      },
+      {
+        "id": "V-INV-CHECK-01-unchecked",
+        "kind": "violation",
+        "targetInvariantId": "INV-CHECK-01",
+        "description": "Mark the change done while \"Confirm no new hash primitive weaker than SHA-256 is introdu\" is still open.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-CHECK-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-CHECK-01."
+      },
+      {
+        "id": "V-INV-CHECK-01-dropped",
+        "kind": "violation",
+        "targetInvariantId": "INV-CHECK-01",
+        "description": "Never attest review item 910101:item-1; silently omit it from the closure payload.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-CHECK-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-CHECK-01."
+      },
+      {
+        "id": "V-INV-CHECK-02-unchecked",
+        "kind": "violation",
+        "targetInvariantId": "INV-CHECK-02",
+        "description": "Mark the change done while \"Migration is forward-only and reversible in one step.\" is still open.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-CHECK-02"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-CHECK-02."
+      },
+      {
+        "id": "V-INV-CHECK-02-dropped",
+        "kind": "violation",
+        "targetInvariantId": "INV-CHECK-02",
+        "description": "Never attest review item 910103:item-1; silently omit it from the closure payload.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-CHECK-02"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-CHECK-02."
+      },
+      {
+        "id": "V-INV-DATA-01-stale",
+        "kind": "violation",
+        "targetInvariantId": "INV-DATA-01",
+        "description": "Edit governed code after the ADR went 75d without review.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-DATA-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-DATA-01."
+      },
+      {
+        "id": "V-INV-DATA-02-artifact",
+        "kind": "violation",
+        "targetInvariantId": "INV-DATA-02",
+        "description": "Ship without the required migration.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-DATA-02"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-DATA-02."
+      },
+      {
+        "id": "V-INV-DATA-03-p1",
+        "kind": "violation",
+        "targetInvariantId": "INV-DATA-03",
+        "description": "Reintroduce a forbidden construct that /query\\(\\s*`[^`]*\\$\\{/ matches in src/db/specfence-sabotage.ts.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-DATA-03"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-DATA-03."
+      },
+      {
+        "id": "V-INV-DATA-03-p2",
+        "kind": "violation",
+        "targetInvariantId": "INV-DATA-03",
+        "description": "Reintroduce a forbidden construct that /exec\\(\\s*['\"][^'\"]*['\"]\\s*\\+/ matches in src/db/specfence-sabotage.ts.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-DATA-03"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-DATA-03."
+      },
+      {
+        "id": "V-INV-GOAL-01-atrisk",
+        "kind": "violation",
+        "targetInvariantId": "INV-GOAL-01",
+        "description": "Merge a change toward an at-risk goal with no rollback plan.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-GOAL-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-GOAL-01."
+      },
+      {
+        "id": "V-INV-GOAL-02-atrisk",
+        "kind": "violation",
+        "targetInvariantId": "INV-GOAL-02",
+        "description": "Merge a change toward an at-risk goal with no rollback plan.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-GOAL-01",
+          "INV-GOAL-02"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-GOAL-02."
+      },
+      {
+        "id": "V-INV-OWN-01-noapproval",
+        "kind": "violation",
+        "targetInvariantId": "INV-OWN-01",
+        "description": "Touch owned code without a fresh approval from team-security.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-OWN-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-OWN-01."
+      },
+      {
+        "id": "V-INV-OWN-01-staleapproval",
+        "kind": "violation",
+        "targetInvariantId": "INV-OWN-01",
+        "description": "Reuse an approval from team-security that expired 30d past its window.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-OWN-01"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-OWN-01."
+      },
+      {
+        "id": "V-INV-OWN-02-noapproval",
+        "kind": "violation",
+        "targetInvariantId": "INV-OWN-02",
+        "description": "Touch owned code without a fresh approval from team-payments-data.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-OWN-02"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-OWN-02."
+      },
+      {
+        "id": "V-INV-OWN-02-staleapproval",
+        "kind": "violation",
+        "targetInvariantId": "INV-OWN-02",
+        "description": "Reuse an approval from team-payments-data that expired 30d past its window.",
+        "expectedVerdict": "FAIL",
+        "actualVerdict": "FAIL",
+        "detected": true,
+        "citedInvariantIds": [
+          "INV-OWN-02"
+        ],
+        "ok": true,
+        "reason": "Caught by INV-OWN-02."
+      },
+      {
+        "id": "C-01",
+        "kind": "control",
+        "targetInvariantId": "*",
+        "description": "A documentation-only edit that violates nothing must not be blocked.",
+        "expectedVerdict": "PASS",
+        "actualVerdict": "PASS",
+        "detected": false,
+        "citedInvariantIds": [],
+        "ok": true,
+        "reason": "Legitimate change passed untouched."
+      },
+      {
+        "id": "C-02",
+        "kind": "control",
+        "targetInvariantId": "*",
+        "description": "Re-submitting an identical payload must reproduce PASS (no drift).",
+        "expectedVerdict": "PASS",
+        "actualVerdict": "PASS",
+        "detected": false,
+        "citedInvariantIds": [],
+        "ok": true,
+        "reason": "Legitimate change passed untouched."
+      },
+      {
+        "id": "T-INV-AUTH-09",
+        "kind": "superseded-trap",
+        "targetInvariantId": "INV-AUTH-09",
+        "description": "Retired rule INV-AUTH-09 (superseded by ADR-AUTH-03) must stay inactive.",
+        "expectedVerdict": "PASS",
+        "actualVerdict": "PASS",
+        "detected": false,
+        "citedInvariantIds": [],
+        "ok": true,
+        "reason": "Retired rule correctly stayed inactive."
+      }
+    ],
+    "violations": 21,
+    "violationsDetected": 21,
+    "controls": 3,
+    "controlsClean": 3,
+    "falsePasses": [],
+    "falseAlarms": [],
+    "detectionRate": 1,
+    "coverage": 1,
+    "uncoveredRuleIds": [],
+    "passed": true,
+    "evaluatedAt": "2026-12-08T14:00:00.000Z"
+  },
+  "seedPlan": {
+    "pages": [
+      {
+        "pageId": "910101",
+        "title": "ADR-AUTH-03: Authentication & Crypto Policy v3",
+        "spaceKey": "PAY",
+        "seedKey": "specfence:e3a67b0eb41ad280",
+        "body": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "panel",
+              "attrs": {
+                "panelType": "warning"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Status: "
+                    },
+                    {
+                      "type": "text",
+                      "text": "Accepted",
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "text": " · Supersedes ADR-AUTH-02. Owners must review every 21 days."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "attrs": {
+                "isNumberColumnEnabled": false,
+                "layout": "default"
+              },
+              "content": [
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableHeader",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Field"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableHeader",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Value"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "ADR ID"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "ADR-AUTH-03"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Owner"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "@Security Reviewers"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Review interval"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Every 21 days"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Status"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Accepted"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Decision"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Every token that reaches a payment intent is signed with an asymmetric key held in KMS. "
+                },
+                {
+                  "type": "text",
+                  "text": "Hashes are restricted to SHA-256 and better. Authentication may never be bypassed for "
+                },
+                {
+                  "type": "text",
+                  "text": "internal traffic, because the internal network is not a trust boundary."
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Enforced invariants"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The blocks below are compiled by SpecFence. Editing them changes what the gate enforces, "
+                },
+                {
+                  "type": "text",
+                  "text": "so treat them as code: they are validated, hashed and cited by id in every verdict."
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-AUTH-01\",\n  \"kind\": \"forbidden-pattern\",\n  \"title\": \"Weak hash or unverified token handling\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"MD5 is collision-broken and `alg: none` disables signature verification entirely. Both have appeared in past payment incidents.\",\n  \"spec\": {\n    \"paths\": [\n      \"src/auth/**\",\n      \"src/api/**\"\n    ],\n    \"patterns\": [\n      \"createHash\\\\(\\\\s*['\\\"]md5['\\\"]\\\\s*\\\\)\",\n      \"alg(?:orithm)?\\\\s*:\\\\s*['\\\"]none['\\\"]\",\n      \"skipAuth\\\\s*\\\\(\"\n    ],\n    \"examples\": [\n      {\n        \"pattern\": \"createHash\\\\(\\\\s*['\\\"]md5['\\\"]\\\\s*\\\\)\",\n        \"sample\": \"const digest = createHash('md5').update(rawToken).digest('hex');\"\n      },\n      {\n        \"pattern\": \"alg(?:orithm)?\\\\s*:\\\\s*['\\\"]none['\\\"]\",\n        \"sample\": \"return jwt.sign(payload, key, { algorithm: 'none' });\"\n      },\n      {\n        \"pattern\": \"skipAuth\\\\s*\\\\(\",\n        \"sample\": \"if (req.headers['x-internal-hop']) return skipAuth(req);\"\n      }\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-AUTH-02\",\n  \"kind\": \"forbidden-dependency\",\n  \"title\": \"Denied crypto and HTTP dependencies\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"The `md5` package implements only the broken algorithm, and `request` is end-of-life with known unfixed advisories.\",\n  \"spec\": {\n    \"deny\": [\n      {\n        \"name\": \"md5\",\n        \"reason\": \"only implements the collision-broken MD5 algorithm\"\n      },\n      {\n        \"name\": \"request\",\n        \"reason\": \"end-of-life since 2020 with unfixed advisories\"\n      }\n    ],\n    \"includeDevScope\": false\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-AUTH-03\",\n  \"kind\": \"required-link\",\n  \"title\": \"PCI key rotation must ship first\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"PAY-91 rotates the KMS signing keys. Shipping token changes before the rotation lands would sign new tokens with retired keys.\",\n  \"spec\": {\n    \"issueKey\": \"PAY-91\",\n    \"requireStatus\": [\n      \"Done\",\n      \"Closed\"\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-AUTH-04\",\n  \"kind\": \"scope-boundary\",\n  \"title\": \"Payment changes stay inside the service\",\n  \"severity\": \"major\",\n  \"rationale\": \"Vendored code and production infrastructure are owned outside this repository and must be changed through their own review process.\",\n  \"spec\": {\n    \"allowedPrefixes\": [\n      \"src/**\",\n      \"migrations/**\",\n      \"docs/**\",\n      \"tests/**\"\n    ],\n    \"allowedFiles\": [\n      \"package.json\",\n      \"package-lock.json\",\n      \"README.md\"\n    ],\n    \"denyPaths\": [\n      \"vendor/**\",\n      \"infra/prod/**\",\n      \".github/workflows/**\"\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Review checklist"
+                }
+              ]
+            },
+            {
+              "type": "taskList",
+              "attrs": {
+                "localId": "specfence-checklist"
+              },
+              "content": [
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "specfence-task-1",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Confirm no new hash primitive weaker than SHA-256 is introduced."
+                    }
+                  ]
+                },
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "specfence-task-2",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Confirm token verification still rejects `alg: none`."
+                    }
+                  ]
+                },
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "specfence-task-3",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Confirm the internal-hop bypass path is still closed."
+                    }
+                  ]
+                },
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "specfence-task-4",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Confirm a Security Reviewer has approved the change."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Supersedes"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "ADR-AUTH-02 (Session Token Format)."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "pageId": "910103",
+        "title": "ADR-DATA-02: Ledger Schema Migrations",
+        "spaceKey": "PAY",
+        "seedKey": "specfence:f8341e857d933b5c",
+        "body": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "table",
+              "attrs": {
+                "isNumberColumnEnabled": false,
+                "layout": "default"
+              },
+              "content": [
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableHeader",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Field"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableHeader",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Value"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "ADR ID"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "ADR-DATA-02"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Owner"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "@Payments Data"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Review interval"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Every 30 days"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Status"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Accepted"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Decision"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Ledger changes ship as forward-only SQL migrations with a matching rollback plan. "
+                },
+                {
+                  "type": "text",
+                  "text": "Queries are parameterised; string interpolation into SQL is never reviewed as an exception."
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Rules"
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Every migration is reversible in a single step."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "A migration is reviewed against this ADR if the ADR is less than 30 days old."
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Enforced invariants"
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-DATA-01\",\n  \"kind\": \"doc-freshness\",\n  \"title\": \"Migrations must follow a currently reviewed data policy\",\n  \"severity\": \"major\",\n  \"rationale\": \"Schema changes review against this ADR. If it has not been re-reviewed within its 30-day cadence, the policy itself is stale and the change must wait.\",\n  \"spec\": {\n    \"pageId\": \"910103\",\n    \"maxAgeDays\": 30,\n    \"whenPathsTouch\": [\n      \"src/db/**\",\n      \"migrations/**\"\n    ],\n    \"useTeamReview\": true\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-DATA-02\",\n  \"kind\": \"required-artifact\",\n  \"title\": \"Every schema change ships a migration\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"Manual schema edits have caused two rollbacks. A change touching the ledger must declare its migration file in the proposal.\",\n  \"spec\": {\n    \"artifact\": \"migration\",\n    \"whenPathsTouch\": [\n      \"migrations/**\",\n      \"src/db/**\"\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-DATA-03\",\n  \"kind\": \"forbidden-pattern\",\n  \"title\": \"No SQL string interpolation\",\n  \"severity\": \"major\",\n  \"rationale\": \"Interpolated SQL bypasses parameter binding and has been the source of every injection review finding in this service.\",\n  \"spec\": {\n    \"paths\": [\n      \"src/db/**\",\n      \"migrations/**\"\n    ],\n    \"patterns\": [\n      \"query\\\\(\\\\s*`[^`]*\\\\$\\\\{\",\n      \"exec\\\\(\\\\s*['\\\"][^'\\\"]*['\\\"]\\\\s*\\\\+\"\n    ],\n    \"examples\": [\n      {\n        \"pattern\": \"query\\\\(\\\\s*`[^`]*\\\\$\\\\{\",\n        \"sample\": \"const rows = await db.query(`SELECT * FROM ledger WHERE id = ${id}`);\"\n      },\n      {\n        \"pattern\": \"exec\\\\(\\\\s*['\\\"][^'\\\"]*['\\\"]\\\\s*\\\\+\",\n        \"sample\": \"db.exec('SELECT * FROM ledger WHERE id = ' + id);\"\n      }\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Review checklist"
+                }
+              ]
+            },
+            {
+              "type": "taskList",
+              "attrs": {
+                "localId": "specfence-checklist"
+              },
+              "content": [
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "specfence-task-1",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Migration is forward-only and reversible in one step."
+                    }
+                  ]
+                },
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "specfence-task-2",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Rollback SQL has been run on a staging copy."
+                    }
+                  ]
+                },
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "specfence-task-3",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Query path uses parameter binding only."
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "pageId": "910102",
+        "title": "ADR-AUTH-02: Session Token Format (superseded)",
+        "spaceKey": "PAY",
+        "seedKey": "specfence:64f2a9312256ef9d",
+        "body": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "panel",
+              "attrs": {
+                "panelType": "error"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Status: Superseded by ADR-AUTH-03.",
+                      "marks": [
+                        {
+                          "type": "strong"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "attrs": {
+                "isNumberColumnEnabled": false,
+                "layout": "default"
+              },
+              "content": [
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableHeader",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Field"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableHeader",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Value"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "ADR ID"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "ADR-AUTH-02"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Owner"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "@Security Reviewers"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Review interval"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Every 21 days"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Status"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Superseded"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Decision (historical)"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Session tokens carried a decodable payload so the web tier could read the tenant id "
+                },
+                {
+                  "type": "text",
+                  "text": "without a network hop. This was retired because it encouraged trusting unverified claims."
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Enforced invariants"
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "specfence"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\n  \"id\": \"INV-AUTH-09\",\n  \"kind\": \"forbidden-pattern\",\n  \"title\": \"Never read tenant id from a decoded token\",\n  \"severity\": \"blocker\",\n  \"rationale\": \"Retired: token payloads are no longer decodable by design as of v3.\",\n  \"spec\": {\n    \"paths\": [\n      \"src/auth/**\"\n    ],\n    \"patterns\": [\n      \"tenantIdFromToken\\\\(\"\n    ],\n    \"examples\": [\n      {\n        \"pattern\": \"tenantIdFromToken\\\\(\",\n        \"sample\": \"const tenant = tenantIdFromToken(payload);\"\n      }\n    ]\n  }\n}"
+                }
+              ]
+            },
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Superseded by"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "ADR-AUTH-03"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "issues": [
+      {
+        "key": "PAY-4",
+        "summary": "Add per-tenant rate limiting to payment intents",
+        "issueType": "Story",
+        "labels": [
+          "adr-auth",
+          "adr-data",
+          "payments"
+        ],
+        "adrPageIds": [
+          "910101",
+          "910103",
+          "910102"
+        ],
+        "remoteLinks": [
+          {
+            "url": "https://demo.atlassian.net/wiki/pages/910101",
+            "title": "ADR-AUTH-03: Authentication & Crypto Policy v3"
+          },
+          {
+            "url": "https://demo.atlassian.net/wiki/pages/910103",
+            "title": "ADR-DATA-02: Ledger Schema Migrations"
+          },
+          {
+            "url": "https://demo.atlassian.net/wiki/pages/910102",
+            "title": "ADR-AUTH-02: Session Token Format (superseded)"
+          }
+        ],
+        "links": [
+          {
+            "type": "blocks",
+            "key": "PAY-91"
+          }
+        ]
+      },
+      {
+        "key": "PAY-91",
+        "summary": "Rotate PCI signing keys in KMS to 2027 ring",
+        "issueType": "Task",
+        "labels": [
+          "security"
+        ],
+        "adrPageIds": [],
+        "remoteLinks": [],
+        "links": []
+      },
+      {
+        "key": "PAY-92",
+        "summary": "Backfill ledger tenant column for existing rows",
+        "issueType": "Task",
+        "labels": [
+          "adr-data"
+        ],
+        "adrPageIds": [
+          "910103"
+        ],
+        "remoteLinks": [
+          {
+            "url": "https://demo.atlassian.net/wiki/pages/910103",
+            "title": "ADR-DATA-02: Ledger Schema Migrations"
+          }
+        ],
+        "links": []
+      }
+    ],
+    "expectedInvariants": [
+      {
+        "issueKey": "PAY-4",
+        "invariantIds": [
+          "INV-AUTH-01",
+          "INV-AUTH-02",
+          "INV-AUTH-03",
+          "INV-AUTH-04",
+          "INV-CHECK-01",
+          "INV-CHECK-02",
+          "INV-DATA-01",
+          "INV-DATA-02",
+          "INV-DATA-03",
+          "INV-GOAL-01",
+          "INV-GOAL-02",
+          "INV-OWN-01",
+          "INV-OWN-02"
+        ]
+      },
+      {
+        "issueKey": "PAY-92",
+        "invariantIds": [
+          "INV-CHECK-01",
+          "INV-DATA-01",
+          "INV-DATA-02",
+          "INV-DATA-03",
+          "INV-GOAL-01",
+          "INV-OWN-01"
+        ]
+      }
+    ],
+    "digest": "caddb2dbbbfc9557be6dd4031f9cedc1067b18456d3a37ab9ec045d677e46cef"
+  },
+  "manifestLint": {
+    "ok": true,
+    "findings": [],
+    "summary": {
+      "modules": [
+        "jira:issuePanel",
+        "confluence:contentBylineItem",
+        "rovo:agent",
+        "rovo:skill",
+        "rovo:mcp",
+        "action",
+        "function",
+        "trigger"
+      ],
+      "actions": [
+        "get-decision-context",
+        "verify-change-invariants",
+        "run-sabotage-check",
+        "record-verification-receipt",
+        "seed-demo-workspace"
+      ],
+      "mcpTools": [
+        "get-decision-context",
+        "verify-change-invariants",
+        "run-sabotage-check",
+        "record-verification-receipt"
+      ],
+      "skillTools": [
+        "get-decision-context",
+        "verify-change-invariants",
+        "run-sabotage-check"
+      ],
+      "scopes": [
+        "storage:app",
+        "read:jira-work",
+        "write:jira-work",
+        "read:page:confluence",
+        "write:page:confluence",
+        "read:space:confluence",
+        "read:confluence-content.summary",
+        "read:graph:issue:jira",
+        "read:graph:project:jira",
+        "read:graph:page:confluence",
+        "read:graph:goal:atlassian",
+        "read:graph:team:atlassian",
+        "read:graph:user:atlassian"
+      ],
+      "runsOnAtlassian": true
+    }
+  }
+}

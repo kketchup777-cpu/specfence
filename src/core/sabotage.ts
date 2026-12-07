@@ -16,8 +16,8 @@
  * some unrelated rule does not score.
  */
 
-import { hashCanonical } from './hash.ts';
-import { invariantSetHash, verifyChange, failedCheckIds } from './verifier.ts';
+import { hashCanonical } from './hash';
+import { invariantSetHash, verifyChange, failedCheckIds } from './verifier';
 import type {
   ChangeProposal,
   CompileResult,
@@ -32,7 +32,7 @@ import type {
   SabotageReport,
   SiteSnapshot,
   OverallVerdict,
-} from './types.ts';
+} from './types';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 

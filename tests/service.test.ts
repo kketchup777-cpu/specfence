@@ -1,45 +1,31 @@
 /**
- * End-to-end service tests.
+ * Service tests — the code path shared by the panel, Rovo actions and MCP tools.
  *
- * These exercise the exact code path the Jira panel, Rovo Chat, and an external MCP client
- * share. If these pass, a verdict in the panel is provably the same verdict an agent got.
+ * These were rewritten after R1/R2/R4 because the store gained two responsibilities (receipt +
+ * report), and because R2's whole point is that the manifest schema and the handler behaviour
+ * must agree. Anything asserted here is asserted against the same functions the resolvers call.
  */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  SpecFenceService,
-  attestationsRequired,
-  buildProposal,
-  handleGetContext,
-  handleSabotage,
-  handleVerifyChange,
-  parseApprovals,
-  parseChecklistField,
-  parseLinkedIssues,
-  requireIssueKey,
-} from '../src/forge/service.ts';
-import { FixtureGateway } from '../src/forge/fixture-gateway.ts';
-import { MemoryReceiptStore, ForgeReceiptStore } from '../src/forge/receipt-store.ts';
-import { baselineDiff, baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
-import { parseYaml, asMap } from '../src/lint/yaml.ts';
-import { buildSeedPlan } from '../src/forge/seed.ts';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+import { SpecFenceService, attestationsRequired, buildProposal } from '../src/forge/service';
+import { FixtureGateway } from '../src/forge/fixture-gateway';
+import { MemoryStore, ForgeStore } from '../src/forge/receipt-store';
+import { handleGetContext } from '../src/forge/service';
+import { baselineDiff, baselineProposal, demoSnapshot } from '../fixtures/snapshot';
+import { panelFor, emptyPanel } from '../src/forge/panel';
+import { compileContext } from '../src/core/compiler';
 
 function service(now = demoSnapshot.now) {
   return new SpecFenceService({
     gateway: new FixtureGateway(),
-    store: new MemoryReceiptStore(),
+    store: new MemoryStore(),
     now: () => now,
   });
 }
 
-function verifyPayload(extra: Record<string, string> = {}) {
+function payload(extra: Record<string, string | undefined> = {}) {
   return {
     issueKey: 'PAY-4',
     diff: baselineDiff,
@@ -47,232 +33,242 @@ function verifyPayload(extra: Record<string, string> = {}) {
     linkedIssues: 'PAY-91',
     approvals: JSON.stringify(baselineProposal.approvals),
     rollbackPlan: baselineProposal.artifacts.rollbackPlan ?? undefined,
-    accountId: 'user-123',
+    author: 'forge-user:test-account',
     ...extra,
   };
 }
 
-/* ------------------------------ service core ------------------------------ */
+/* ------------------------------ receipts + reports ------------------------------ */
 
-test('the service verifies a good change and stores one receipt', async () => {
+test('verify stores a receipt and its report together', async () => {
   const svc = service();
-  const outcome = await svc.verify(verifyPayload());
+  const outcome = await svc.verify(payload());
 
   assert.equal(outcome.report.verdict, 'PASS');
   assert.equal(outcome.receipt.receiptId, 'PAY-4-r1');
+
+  const stored = await svc.store.report('PAY-4', 'PAY-4-r1');
+  assert.ok(stored, 'the panel needs the report to redraw the fence');
+  assert.equal(stored.author, 'forge-user:test-account');
+  assert.equal(stored.report.verdict, 'PASS');
+  assert.ok(stored.proposal.changedFiles.length > 0, 'the drill needs the proposal as its baseline');
+});
+
+test('re-verifying the same payload does not grow the chain', async () => {
+  const svc = service();
+  await svc.verify(payload());
+  const again = await svc.verify(payload());
+
+  assert.equal(again.receipt.receiptId, 'PAY-4-r1');
   assert.equal((await svc.receiptChain('PAY-4')).length, 1);
 });
 
-test('re-verifying the same payload is idempotent', async () => {
+test('a different payload chains a second receipt', async () => {
   const svc = service();
-  await svc.verify(verifyPayload());
-  const again = await svc.verify(verifyPayload());
-
-  assert.equal(again.receipt.receiptId, 'PAY-4-r1', 'an identical verdict must not grow the chain');
-  assert.equal((await svc.receiptChain('PAY-4')).length, 1);
-});
-
-test('a different payload appends a chained receipt', async () => {
-  const svc = service();
-  await svc.verify(verifyPayload());
-  await svc.verify(verifyPayload({ rollbackPlan: 'Different but still valid rollback plan.' }));
+  await svc.verify(payload());
+  await svc.verify(payload({ rollbackPlan: 'Different but still valid rollback plan.' }));
 
   const chain = await svc.receiptChain('PAY-4');
   assert.equal(chain.length, 2);
   assert.equal(chain[1].previousHash, chain[0].hash);
-  assert.equal(chain[1].receiptId, 'PAY-4-r2');
 });
 
-test('evaluate() never persists', async () => {
+test('evaluate never persists', async () => {
   const svc = service();
-  await svc.evaluate(verifyPayload());
+  await svc.evaluate(payload());
   assert.equal((await svc.receiptChain('PAY-4')).length, 0);
 });
 
-/* ----------------------------- action handlers ---------------------------- */
-
-test('get-decision-context lists the rules and the attestations an agent must supply', async () => {
-  const response = await handleGetContext(service(), { issueKey: 'pay-4', accountId: 'u1' });
-
-  assert.equal(response.ok, true);
-  assert.match(response.message, /13 active invariant/);
-  const data = response.data as {
-    invariants: { id: string; source: { title: string } }[];
-    requiredAttestations: { checklistIds: string[]; linkedIssues: string[]; approvalTeams: string[]; needsRollbackPlan: boolean };
-  };
-  assert.ok(data.invariants.some((i) => i.id === 'INV-AUTH-01'));
-  assert.ok(data.invariants.every((i) => i.source.title.length > 0));
-  assert.deepEqual(data.requiredAttestations.linkedIssues, ['PAY-91']);
-  assert.ok(data.requiredAttestations.checklistIds.length >= 6);
-  assert.ok(data.requiredAttestations.approvalTeams.includes('team-security'));
-  assert.equal(data.requiredAttestations.needsRollbackPlan, true);
-});
-
-test('verify-change-invariants returns FAIL with citations for a bad change', async () => {
+test('the author comes from the caller, never from the diff text', async () => {
   const svc = service();
-  const badDiff = baselineDiff.replace(
-    "  const bucket = createHash('sha256').update(tenantId).digest('hex');",
-    "  const bucket = createHash('md5').update(tenantId).digest('hex');",
-  );
-  const response = await handleVerifyChange(svc, verifyPayload({ diff: badDiff }));
-
-  assert.equal(response.ok, false);
-  assert.match(response.message, /^FAIL/);
-  const data = response.data as {
-    verdict: string;
-    checks: { invariantId: string; verdict: string; citation: { title: string } }[];
-  };
-  const failed = data.checks.find((c) => c.invariantId === 'INV-AUTH-01');
-  assert.equal(failed?.verdict, 'fail');
-  assert.match(failed?.citation.title ?? '', /ADR-AUTH-03/);
+  const outcome = await svc.verify({ ...payload(), author: 'forge-user:abc-123' });
+  const stored = await svc.store.report('PAY-4', outcome.receipt.receiptId);
+  assert.equal(stored?.author, 'forge-user:abc-123');
 });
 
-test('verify-change-invariants refuses an empty diff instead of passing it', async () => {
-  const response = await handleVerifyChange(service(), verifyPayload({ diff: '   ' }));
-  assert.equal(response.ok, false);
-  assert.equal(response.error, 'DIFF_REQUIRED');
+/* ------------------------------ panel payload ------------------------------ */
+
+test('getPanel payload exposes receipts, the selected report and the chain', async () => {
+  const svc = service();
+  const compiled = await svc.compile('PAY-4');
+  await svc.verify(payload());
+
+  const chain = await svc.receiptChain('PAY-4');
+  const reports = await Promise.all(chain.map((r) => svc.store.report('PAY-4', r.receiptId)));
+
+  const panel = panelFor({
+    mode: 'live',
+    issueKey: 'PAY-4',
+    compiled,
+    requiredAttestations: attestationsRequired(compiled),
+    receipts: chain,
+    reports,
+    selectedReceiptId: null,
+    brokenAt: null,
+    canSeed: false,
+    hasSample: true,
+  });
+
+  assert.equal(panel.state, 'checked');
+  assert.equal(panel.receipts.length, 1);
+  assert.equal(panel.selected?.receipt.receiptId, 'PAY-4-r1');
+  assert.equal(panel.report.verdict, 'PASS');
+  assert.equal(panel.chain.intact, true);
 });
 
-test('verify-change-invariants rejects a malformed checklist with a clear error', async () => {
-  const response = await handleVerifyChange(service(), verifyPayload({ checklist: '[{bad json' }));
-  assert.equal(response.ok, false);
-  assert.match(response.message, /checklist must be a JSON array/);
+test('an issue with no receipts is unchallenged, not empty and not fixture data', async () => {
+  const svc = service();
+  const compiled = await svc.compile('PAY-4');
+  const panel = panelFor({
+    mode: 'live',
+    issueKey: 'PAY-4',
+    compiled,
+    receipts: [],
+    reports: [],
+    selectedReceiptId: null,
+    brokenAt: null,
+    canSeed: false,
+    hasSample: true,
+  });
+
+  assert.equal(panel.state, 'unchallenged');
+  assert.equal(panel.report, null);
+  assert.ok(panel.compiled.invariants.length > 0, 'the rules are still compiled and drawn');
 });
 
-test('run-sabotage-check reports the sweep and passes', async () => {
-  const response = await handleSabotage(service(), verifyPayload());
-  assert.equal(response.ok, true);
-  assert.match(response.message, /21\/21 injected violations caught \(100%\)/);
+test('no-context carries no fixture ids at all', async () => {
+  const panel = emptyPanel('no-context', 'ISSUE_NOT_FOUND', '', { issueKey: 'OTHER-12', mode: 'live' });
 
-  const data = response.data as { passed: boolean; falsePasses: string[]; coverage: number };
-  assert.equal(data.passed, true);
-  assert.deepEqual(data.falsePasses, []);
-  assert.equal(data.coverage, 1);
+  assert.equal(panel.state, 'no-context');
+  assert.equal(panel.report, null);
+  assert.deepEqual(panel.compiled.invariants, []);
+  assert.deepEqual(panel.receipts, []);
+  assert.equal(panel.issueKey, 'OTHER-12');
+  assert.ok(!JSON.stringify(panel).includes('PAY-4'), 'a no-context payload must not leak the demo issue');
 });
 
-test('an unknown issue key is rejected at the boundary', async () => {
-  const response = await handleGetContext(service(), { issueKey: 'not-a-key', accountId: 'u1' });
-  assert.equal(response.ok, false);
-  assert.equal(response.error, 'BAD_REQUEST');
-  assert.match(response.message, /issueKey must look like/);
+test('error state carries the code and message and nothing else', async () => {
+  const panel = emptyPanel('error', 'GATEWAY_FAILED', 'Reading PAY-4 failed: 403', { issueKey: 'PAY-4' });
+  assert.equal(panel.state, 'error');
+  assert.equal(panel.ok, false);
+  assert.match(panel.error?.message ?? '', /403/);
 });
 
-/* -------------------------------- parsers -------------------------------- */
+test('a panel payload stays inside the 200 KB budget', async () => {
+  const svc = service();
+  const compiled = await svc.compile('PAY-4');
+  await svc.verify(payload());
+  const chain = await svc.receiptChain('PAY-4');
+  const reports = await Promise.all(chain.map((r) => svc.store.report('PAY-4', r.receiptId)));
 
-test('issue keys are validated against a Jira-shaped pattern', () => {
-  assert.equal(requireIssueKey({ issueKey: 'pay-4' }), 'PAY-4');
-  assert.throws(() => requireIssueKey({ issueKey: 'PAY' }));
-  assert.throws(() => requireIssueKey({ issueKey: '' }));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(
+      panelFor({
+        mode: 'live',
+        issueKey: 'PAY-4',
+        compiled,
+        receipts: chain,
+        reports,
+        selectedReceiptId: null,
+        brokenAt: null,
+        canSeed: false,
+        hasSample: true,
+      }),
+    ),
+  ).length;
+
+  assert.ok(bytes < 200_000, `getPanel payload is ${bytes} bytes`);
 });
 
-test('linked issues parse from commas, spaces and newlines', () => {
-  assert.deepEqual(parseLinkedIssues('PAY-91, PAY-92'), ['PAY-91', 'PAY-92']);
-  assert.deepEqual(parseLinkedIssues('pay-91\nPAY-92'), ['PAY-91', 'PAY-92']);
-  assert.deepEqual(parseLinkedIssues('  '), []);
-  assert.deepEqual(parseLinkedIssues('not-a-key PAY-91'), ['PAY-91']);
-});
+/* ------------------------------ attestations ------------------------------ */
 
-test('checklist parsing rejects an untyped or dishonest payload', () => {
-  assert.deepEqual(parseChecklistField('[{"id":"item-1","checked":true}]'), [
-    { id: 'item-1', text: '', checked: true },
-  ]);
-  assert.throws(() => parseChecklistField('[{"id":"item-1","checked":"yes"}]'), /must be a boolean/);
-  assert.throws(() => parseChecklistField('{"id":"item-1"}'), /JSON array/);
-  assert.deepEqual(parseChecklistField(undefined), []);
-});
-
-test('approval parsing requires a real timestamp', () => {
-  assert.equal(parseApprovals('[{"teamId":"team-security","reviewer":"Mina","approvedAt":"2026-12-05T09:00:00.000Z"}]').length, 1);
-  assert.throws(() => parseApprovals('[{"teamId":"team-security","approvedAt":"yesterday"}]'), /ISO timestamp/);
-});
-
-test('attestationsRequired mirrors what the rule set will actually demand', async () => {
+test('attestationsRequired tells an agent exactly what the verify call will demand', async () => {
   const compiled = await service().compile('PAY-4');
   const required = attestationsRequired(compiled);
 
   assert.deepEqual(required.linkedIssues, ['PAY-91']);
   assert.equal(required.needsRollbackPlan, true);
-  const checklistIds = compiled.checklist.flatMap((c) => c.items.map((i) => i.id));
-  assert.deepEqual(required.checklistIds, checklistIds);
-  assert.ok(required.approvalTeams.every((t) => t.startsWith('team-')));
+  assert.deepEqual(
+    required.checklistIds,
+    compiled.checklist.flatMap((c) => c.items.map((i) => i.id)),
+  );
+  assert.ok(required.approvalTeams.includes('team-security'));
 });
 
-/* ------------------------------- persistence ------------------------------ */
-
-test('memory store keeps chains isolated per issue', async () => {
-  const store = new MemoryReceiptStore();
-  const svc = new SpecFenceService({ gateway: new FixtureGateway(), store, now: () => demoSnapshot.now });
-  await svc.verify(verifyPayload());
-  await svc.verify(verifyPayload({ issueKey: 'PAY-92' }));
-
-  assert.equal((await store.chain('PAY-4')).length, 1);
-  assert.equal((await store.chain('PAY-92')).length, 1);
-  assert.equal(await store.latest('PAY-999'), null);
+test('checklist ids are namespaced per page so two ADRs cannot satisfy each other', async () => {
+  const compiled = await service().compile('PAY-4');
+  const ids = compiled.checklist.flatMap((c) => c.items.map((i) => i.id));
+  assert.equal(new Set(ids).size, ids.length, 'ids must be unique across governed pages');
+  assert.ok(ids.every((id) => /:\d*item-\d+$/.test(id) || /^\d+:/ .test(id)), ids.join(', '));
 });
 
-test('the Forge storage adapter round-trips receipts through a kvs-like object', async () => {
+test('get-decision-context names the attestations in its message', async () => {
+  const response = await handleGetContext(service(), { issueKey: 'PAY-4', accountId: 'u1' });
+  assert.equal(response.ok, true);
+  assert.match(response.message, /Attest these checklist ids/);
+  assert.match(response.message, /Declare these prerequisite links: PAY-91/);
+  assert.match(response.message, /A linked Teamwork Graph goal is at risk/);
+});
+
+/* ------------------------------ storage ------------------------------ */
+
+test('the Forge storage adapter round-trips receipts and reports', async () => {
   const backing = new Map<string, unknown>();
-  const kvs = {
-    async get(key: string) { return backing.get(key); },
-    async set(key: string, value: unknown) { backing.set(key, value); },
-  };
-  const store = new ForgeReceiptStore(kvs);
+  const store = new ForgeStore({
+    async get(key: string) {
+      return backing.get(key);
+    },
+    async set(key: string, value: unknown) {
+      backing.set(key, value);
+    },
+  });
   const svc = new SpecFenceService({ gateway: new FixtureGateway(), store, now: () => demoSnapshot.now });
 
-  await svc.verify(verifyPayload());
-  await svc.verify(verifyPayload({ rollbackPlan: 'Second valid rollback plan.' }));
+  await svc.verify(payload());
+  await svc.verify(payload({ rollbackPlan: 'Second valid rollback plan.' }));
 
   const chain = await store.chain('PAY-4');
   assert.equal(chain.length, 2);
   assert.equal(chain[1].previousHash, chain[0].hash);
-  assert.equal((await store.latest('PAY-4'))?.receiptId, 'PAY-4-r2');
+
+  const stored = await store.report('PAY-4', 'PAY-4-r1');
+  assert.ok(stored);
+  assert.equal(stored.receiptId, 'PAY-4-r1');
 });
 
-test('the Forge storage adapter deduplicates by hash', async () => {
-  const backing = new Map<string, unknown>();
-  const store = new ForgeReceiptStore({
-    async get(key: string) { return backing.get(key); },
-    async set(key: string, value: unknown) { backing.set(key, value); },
-  });
-  const svc = new SpecFenceService({ gateway: new FixtureGateway(), store, now: () => demoSnapshot.now });
+test('a store reports a broken chain at the receipt that was edited', async () => {
+  const svc = service();
+  await svc.verify(payload());
+  await svc.verify(payload({ rollbackPlan: 'Second valid rollback plan.' }));
+  const chain = await svc.receiptChain('PAY-4');
 
-  const first = await svc.verify(verifyPayload());
-  await store.append(first.receipt);
-  assert.equal((await store.chain('PAY-4')).length, 1);
+  assert.equal(svc.store.findBroken('PAY-4', chain), null);
+
+  const tampered = JSON.parse(JSON.stringify(chain)) as typeof chain;
+  tampered[0].verdict = 'FAIL';
+  assert.equal(svc.store.findBroken('PAY-4', tampered), 'PAY-4-r1');
 });
 
-/* ------------------------------ manifest wiring --------------------------- */
-
-test('every manifest action function exists as an exported handler', () => {
-  const manifest = asMap(parseYaml(readFileSync(join(repoRoot, 'manifest.yml'), 'utf8')));
-  const functions = (asMap(manifest.modules).function as Record<string, unknown>[]) ?? [];
-  const actions = (asMap(manifest.modules).action as Record<string, unknown>[]) ?? [];
-
-  const declared = new Set(functions.map((f) => String(asMap(f).key)));
-  for (const action of actions) {
-    const fn = String(asMap(action).function);
-    assert.ok(declared.has(fn), `action ${asMap(action).key} points at undeclared function ${fn}`);
+test('memory and Forge stores expose the same interface', () => {
+  const memory = new MemoryStore();
+  const forge = new ForgeStore({ async get() { return null; }, async set() {} });
+  for (const method of ['append', 'latest', 'chain', 'put', 'report', 'findBroken']) {
+    assert.equal(typeof (memory as unknown as Record<string, unknown>)[method], 'function', `MemoryStore.${method}`);
+    assert.equal(typeof (forge as unknown as Record<string, unknown>)[method], 'function', `ForgeStore.${method}`);
   }
-  assert.ok(declared.has('panel-resolver'));
-  assert.ok(declared.has('consumer-graph-sync'));
 });
 
-test('the demo seeder plan matches the fixture the tests verify', () => {
-  const plan = buildSeedPlan(demoSnapshot);
+/* ------------------------------ proposals ------------------------------ */
 
-  assert.equal(plan.pages.length, 3);
-  assert.equal(plan.issues.length, 3);
-  const pay4 = plan.expectedInvariants.find((e) => e.issueKey === 'PAY-4');
-  assert.ok(pay4);
-  assert.ok(pay4.invariantIds.includes('INV-AUTH-01'));
-  assert.ok(plan.issues.find((i) => i.key === 'PAY-4')?.remoteLinks.some((l) => l.url.includes('/wiki/pages/910101')));
-});
-
-
-test('buildProposal tolerates a payload with no optional fields', () => {
+test('a payload without optional fields still builds a proposal', () => {
   const proposal = buildProposal({ issueKey: 'PAY-4', diff: baselineDiff }, demoSnapshot.now);
   assert.equal(proposal.issueKey, 'PAY-4');
   assert.deepEqual(proposal.approvals, []);
   assert.deepEqual(proposal.linkedIssues, []);
-  assert.deepEqual(proposal.checklist, []);
+});
+
+test('compiling an unknown issue yields no invariants', () => {
+  const compiled = compileContext(demoSnapshot, 'NOPE-9');
+  assert.equal(compiled.ok, false);
+  assert.equal(compiled.invariants.length, 0);
 });

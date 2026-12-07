@@ -18,8 +18,8 @@
  * rules are the ones that count.
  */
 
-import { invariantBlocks, sections, tables, taskItems, textOf } from './adf.ts';
-import { hashCanonical } from './hash.ts';
+import { invariantBlocks, sections, tables, taskItems, textOf } from './adf';
+import { hashCanonical } from './hash';
 import type {
   AdfDocument,
   Citation,
@@ -33,7 +33,7 @@ import type {
   JiraIssue,
   Severity,
   SiteSnapshot,
-} from './types.ts';
+} from './types';
 
 const SEVERITY_RANK: Record<Severity, number> = { blocker: 3, major: 2, minor: 1 };
 
@@ -341,6 +341,26 @@ export function compileContext(snapshot: SiteSnapshot, issueKey: string): Compil
       ],
       fingerprint: hashCanonical({ issueKey, missing: true }),
     };
+  }
+
+  // Gateway notes first: a missing Teamwork Graph scope explains why goal rules are absent.
+  for (const note of snapshot.loadNotes ?? []) {
+    diagnostics.push({
+      level: note.code === 'TWG_UNAVAILABLE' ? 'warning' : 'warning',
+      code: note.code,
+      message: note.message,
+      where: note.where,
+    });
+  }
+  if (issue.adrPageIds.length === 0) {
+    diagnostics.push({
+      level: 'warning',
+      code: 'NO_ADR_LINKS',
+      message:
+        `No Confluence page is linked to ${issueKey}. Link an ADR as a Jira web link, or label the issue ` +
+        '`adr-<topic>` to match a page, otherwise no authored rules apply.',
+      where: `jira:${issueKey}`,
+    });
   }
 
   const adrRecords: AdrRecord[] = snapshot.confluence.pages.map((page) => ({

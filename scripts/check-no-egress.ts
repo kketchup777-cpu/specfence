@@ -11,6 +11,14 @@ import { dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+/**
+ * `src/ui/demo-bridge.js` is the offline review shim: it fetches `/__resolver/…` on loopback so
+ * the panel can be opened without a site. It is never part of the deployed bundle (the build
+ * aliases `@forge/bridge` to it only for `demo/ui`), and `tests/resolvers.test.ts` asserts the
+ * deployed bundle does not contain it.
+ */
+const REVIEW_ONLY = new Set(['src/ui/demo-bridge.js']);
+
 const scanRoots = ['src', 'prompts', 'skills', 'fixtures', 'manifest.yml', 'skill.md'];
 const ALLOWED_EXTENSIONS = new Set(['.ts', '.js', '.json', '.md', '.css', '.html', '.yml', '.svg', '.txt']);
 
@@ -65,12 +73,17 @@ for (const file of files) {
   scanned += 1;
 
   const codish = source.replace(UI_FETCH, '');
+  const reviewOnly = REVIEW_ONLY.has(rel);
   for (const { pattern, reason } of codePatterns) {
-    if (pattern.test(codish)) findings.push(`${rel}: ${reason}`);
+    if (pattern.test(codish) && !(reviewOnly && /fetch/.test(reason))) {
+      findings.push(`${rel}: ${reason}`);
+    }
   }
-  for (const match of codish.matchAll(/\bfetch\s*\(/g)) {
-    void match;
-    findings.push(`${rel}: fetch outside the allowed local panel payload`);
+  if (!reviewOnly) {
+    for (const match of codish.matchAll(/\bfetch\s*\(/g)) {
+      void match;
+      findings.push(`${rel}: fetch outside the allowed local panel payload`);
+    }
   }
 
   // Every absolute URL must point at an Atlassian host or a documentation placeholder.

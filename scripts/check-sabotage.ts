@@ -5,10 +5,10 @@
  * is only allowed in the submission because this script would refuse to pass otherwise.
  */
 
-import { compileContext } from '../src/core/compiler.ts';
-import { runSabotage } from '../src/core/sabotage.ts';
-import { baselineDiff, baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
-import { parseUnifiedDiff } from '../src/core/diff.ts';
+import { compileContext } from '../src/core/compiler';
+import { runSabotage } from '../src/core/sabotage';
+import { baselineDiff, baselineProposal, demoSnapshot } from '../fixtures/snapshot';
+import { parseUnifiedDiff } from '../src/core/diff';
 
 const compiled = compileContext(demoSnapshot, 'PAY-4');
 const proposal = parseUnifiedDiff(baselineDiff, {

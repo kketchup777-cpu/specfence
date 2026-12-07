@@ -7,7 +7,7 @@
  * the fact without any external service.
  */
 
-import { hashCanonical } from './hash.ts';
+import { hashCanonical } from './hash';
 import type {
   CheckResult,
   OverallVerdict,
@@ -15,7 +15,7 @@ import type {
   Severity,
   VerificationReceipt,
   VerificationReport,
-} from './types.ts';
+} from './types';
 
 export function buildReceipt(
   report: VerificationReport,

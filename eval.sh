@@ -68,30 +68,32 @@ done
 
 # ---------------------------------------------------------------- 1. build checks
 printf 'Build\n'
-gate "demo payload regenerates from source" node scripts/build-demo.ts
-gate "manifest lints clean (all brief constraints)" node scripts/lint-manifest.ts
-gate "strict TypeScript type check (when tsc is present)" node scripts/check-types.ts
+gate "demo payload regenerates from source" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/build-demo.ts
+gate "manifest lints clean (all brief constraints)" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/lint-manifest.ts
+gate "real forge lint passes (platform schema)" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-forge-lint.ts
+gate "strict TypeScript type check (when tsc is present)" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-types.ts
+gate "UI bundles build from source (@forge/bridge inlined)" node scripts/build-ui.mjs
 
 # ---------------------------------------------------------------- 2. behaviour
 printf '\nBehaviour\n'
-gate "unit + integration suite (node --test)" node --test tests/
-gate "verifier catches 100% of injected violations" node scripts/check-sabotage.ts
-gate "verifier produces zero false alarms on controls" node scripts/check-controls.ts
-gate "retired ADR rules stay inactive (supersession trap)" node scripts/check-supersession.ts
-gate "18-scenario regression corpus matches its verdicts" node scripts/run-scenarios.ts
+gate "unit + integration suite (node --test)" node --no-deprecation --import ./scripts/resolve-ts.mjs --test tests/
+gate "verifier catches 100% of injected violations" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-sabotage.ts
+gate "verifier produces zero false alarms on controls" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-controls.ts
+gate "retired ADR rules stay inactive (supersession trap)" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-supersession.ts
+gate "18-scenario regression corpus matches its verdicts" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/run-scenarios.ts
 
 # ---------------------------------------------------------------- 3. determinism
 printf '\nDeterminism\n'
-gate "same context compiles to the same fingerprint" node scripts/check-determinism.ts
-gate "receipt chain is tamper-evident" node scripts/check-receipts.ts
-gate "committed demo payload matches a fresh build" node scripts/check-freshness.ts
-gate "in-Jira resolver agrees with the offline panel" node --test tests/resolvers.test.ts
+gate "same context compiles to the same fingerprint" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-determinism.ts
+gate "receipt chain is tamper-evident" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-receipts.ts
+gate "committed demo payload matches a fresh build" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-freshness.ts
+gate "in-Jira resolver agrees with the offline panel" node --no-deprecation --import ./scripts/resolve-ts.mjs --test tests/resolvers.test.ts
 
 # ---------------------------------------------------------------- 4. submission
 printf '\nSubmission readiness\n'
-gate "no external egress anywhere in the app bundle" node scripts/check-no-egress.ts
-gate "skill.md documents connect + tools + honest failure" node scripts/check-skilldocs.ts
-gate "nothing in node_modules is required to run" node scripts/check-zero-deps.ts
+gate "no external egress anywhere in the app bundle" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-no-egress.ts
+gate "skill.md documents connect + tools + honest failure" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-skilldocs.ts
+gate "dependencies allow-listed with licences recorded" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-zero-deps.ts
 
 # ---------------------------------------------------------------- summary
 TOTAL=$((PASS + FAIL))

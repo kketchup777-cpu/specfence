@@ -1063,6 +1063,11 @@
         "adr-data",
         "payments"
       ],
+      "adrPageIds": [
+        "910101",
+        "910103",
+        "910102"
+      ],
       "remoteLinks": [
         {
           "url": "https://demo.atlassian.net/wiki/pages/910101",
@@ -1091,6 +1096,7 @@
       "labels": [
         "security"
       ],
+      "adrPageIds": [],
       "remoteLinks": [],
       "links": []
     },
@@ -1100,6 +1106,9 @@
       "issueType": "Task",
       "labels": [
         "adr-data"
+      ],
+      "adrPageIds": [
+        "910103"
       ],
       "remoteLinks": [
         {

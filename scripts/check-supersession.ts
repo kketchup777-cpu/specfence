@@ -5,9 +5,9 @@
  * would have violated the retired rule still passes, and the diagnostic still names it.
  */
 
-import { compileContext } from '../src/core/compiler.ts';
-import { verifyChange } from '../src/core/verifier.ts';
-import { baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
+import { compileContext } from '../src/core/compiler';
+import { verifyChange } from '../src/core/verifier';
+import { baselineProposal, demoSnapshot } from '../fixtures/snapshot';
 
 const compiled = compileContext(demoSnapshot, 'PAY-4');
 const superseded = compiled.all.filter((i) => i.status === 'superseded');

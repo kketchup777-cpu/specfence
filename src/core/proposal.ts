@@ -7,8 +7,8 @@
  * the verifier's evaluators simple and the fingerprints stable.
  */
 
-import { hashCanonical } from './hash.ts';
-import type { ChangeProposal, ChecklistItem } from './types.ts';
+import { hashCanonical } from './hash';
+import type { ChangeProposal, ChecklistItem } from './types';
 
 export function normalizeProposal(p: ChangeProposal): ChangeProposal {
   return {

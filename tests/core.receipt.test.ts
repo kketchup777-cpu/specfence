@@ -9,11 +9,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildReceipt, chainDigest, findBrokenLink, receiptMarkdown } from '../src/core/receipt.ts';
-import { compileContext } from '../src/core/compiler.ts';
-import { verifyChange } from '../src/core/verifier.ts';
-import { baselineProposal, demoSnapshot } from '../fixtures/snapshot.ts';
-import type { VerificationReceipt } from '../src/core/types.ts';
+import { buildReceipt, chainDigest, findBrokenLink, receiptMarkdown } from '../src/core/receipt';
+import { compileContext } from '../src/core/compiler';
+import { verifyChange } from '../src/core/verifier';
+import { baselineProposal, demoSnapshot } from '../fixtures/snapshot';
+import type { VerificationReceipt } from '../src/core/types';
 
 const NOW = demoSnapshot.now;
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;

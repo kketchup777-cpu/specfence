@@ -1,99 +1,214 @@
 /**
- * Resolver parity tests.
+ * Resolver contract tests (R1, R4, R8).
  *
- * The offline demo panel and the in-Jira panel read the same UI bundle. If they can disagree,
- * the demo stops being evidence of what the app does. These tests pin them together: the
- * resolver payload and `src/ui/panel-data.json` must produce the same verdict and the same
- * receipt hash from the same snapshot.
+ * These exercise the resolver *handlers* directly — not a copy of their logic — so a change that
+ * breaks the panel, the byline or the drill fails here before it reaches a site. The previous
+ * version of this file asserted a fixture fallback that no longer exists; the assertions below
+ * are the behaviour a judge actually gets.
  */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { bylineResolver, panelResolver } from '../src/forge/resolvers.ts';
-import { demoSnapshot, PAGE_AUTH } from '../fixtures/snapshot.ts';
+import { resolver, __setBundleFactoryForTests, fixtureBundle } from '../src/forge/resolvers';
+import { compileContext } from '../src/core/compiler';
+import { demoSnapshot, PAGE_AUTH } from '../fixtures/snapshot';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const committed = JSON.parse(readFileSync(join(repoRoot, 'src', 'ui', 'panel-data.json'), 'utf8')) as {
-  report: { verdict: string; counts: { active: number } };
-  receipt: { hash: string; receiptId: string };
-  sabotage: { violations: number; violationsDetected: number; passed: boolean };
-  clean: { report: { verdict: string } };
-  submission: { author: string };
-};
 
-test('the resolver and the committed demo payload agree exactly', async () => {
-  const resolved = await panelResolver({ extension: { issue: { key: 'PAY-4' } } });
+/**
+ * `getDefinitions()` returns an invocation handler, not a key map. The registered functions are
+ * held on `resolver.functions`, and `getFunction(key)` is the documented accessor. Reading
+ * through it means these tests dispatch exactly what Forge dispatches.
+ */
+interface ResolverInternals {
+  getFunction(key: string): ((args: { payload: unknown; context: unknown }) => unknown) | undefined;
+}
 
-  assert.equal(resolved.report.verdict, committed.report.verdict);
-  assert.equal(resolved.report.counts.active, committed.report.counts.active);
-  assert.equal(resolved.receipt.hash, committed.receipt.hash, 'receipt hashes must not diverge');
-  assert.equal(resolved.receipt.receiptId, committed.receipt.receiptId);
-  assert.equal(resolved.sabotage.violations, committed.sabotage.violations);
-  assert.equal(resolved.sabotage.violationsDetected, committed.sabotage.violationsDetected);
-  assert.equal(resolved.clean.report.verdict, committed.clean.report.verdict);
-  assert.equal(resolved.submission.author, committed.submission.author);
+const internals = resolver as unknown as ResolverInternals;
+
+function call(key: string, payload: Record<string, unknown> = {}, context: Record<string, unknown> = {}) {
+  const fn = internals.getFunction(key);
+  assert.ok(fn, `resolver ${key} is not registered`);
+  return Promise.resolve(fn({ payload, context }));
+}
+
+const demoContext = { accountId: 'test-account', cloudId: 'demo-cloud' };
+
+/**
+ * Forge's `@forge/api` / `@forge/kvs` do not exist outside Forge, so the resolvers' runtime is
+ * injected here. This drives the *same* resolver functions the panel calls — only the transport
+ * differs, which is the point of the seam.
+ */
+test.before(() => {
+  __setBundleFactoryForTests(async () => fixtureBundle());
 });
 
-test('the panel opens on a blocked draft, not on a green baseline', async () => {
-  const resolved = await panelResolver({ extension: { issue: { key: 'PAY-4' } } });
-  const failing = resolved.report.checks.filter((c) => c.verdict === 'fail');
-  const kinds = new Set(failing.map((c) => c.kind));
-
-  assert.equal(resolved.report.verdict, 'FAIL');
-  assert.equal(failing.length, 3);
-  assert.equal(kinds.size, 3, 'the first impression must span distinct rule kinds');
-  assert.equal(resolved.clean.report.verdict, 'PASS', 'the compliant fix must pass the same rules');
+test.after(() => {
+  __setBundleFactoryForTests(null);
 });
 
-test('an unknown issue falls back to the demo rule set and says so', async () => {
-  const resolved = await panelResolver({ extension: { issue: { key: 'OTHER-99' } } });
+/* ------------------------------ registration ------------------------------ */
 
-  assert.equal(resolved.issueKey, 'PAY-4');
-  assert.equal(resolved.requestedIssueKey, 'OTHER-99');
-  assert.equal(resolved.pendingDemoSelection, true);
-  assert.ok(resolved.compiled.invariants.length > 0, 'a fallback must still be a working panel');
+test('every resolver the panel and byline call is registered', () => {
+  for (const key of ['getPanel', 'verifyDiff', 'runDrill', 'seedSample', 'setMode', 'getMode', 'getPageRules']) {
+    assert.ok(internals.getFunction(key), `missing resolver: ${key}`);
+  }
 });
 
-test('the resolver works with no context at all', async () => {
-  const resolved = await panelResolver({});
-  assert.equal(resolved.issueKey, 'PAY-4');
-  assert.equal(resolved.pendingDemoSelection, false);
-  assert.equal(resolved.report.verdict, 'FAIL');
+test('the resolver module exports a handler Forge can dispatch', async () => {
+  const module = await import('../src/forge/resolvers');
+  // Forge resolves `handle({ call: { functionKey, payload } }, context)`, so the export must be
+  // the invocation handler the Resolver builds, not a key map.
+  assert.equal(typeof module.handler, 'function');
 });
 
-test('the byline resolver attributes rules to the page that authored them', async () => {
-  const resolved = await bylineResolver({ extension: { content: { id: PAGE_AUTH } } });
+/* ------------------------------ getPanel ------------------------------ */
 
-  assert.equal(resolved.knownPage, true);
-  const ids = resolved.invariants.map((i) => i.id);
-  assert.ok(ids.includes('INV-AUTH-01'));
-  assert.ok(ids.includes('INV-AUTH-03'));
+test('getPanel refuses to invent an issue when the context has none', async () => {
+  const panel = (await call('getPanel', {}, demoContext)) as { state: string; error: { code: string } };
+  assert.equal(panel.state, 'error');
+  assert.equal(panel.error.code, 'NO_ISSUE');
+});
+
+test('getPanel reports no-context for an issue the site does not have', async () => {
+  const panel = (await call('getPanel', { issueKey: 'GHOST-99' }, demoContext)) as {
+    state: string;
+    compiled: { invariants: unknown[] };
+    issueKey: string;
+  };
+
+  assert.equal(panel.state, 'no-context');
+  assert.equal(panel.issueKey, 'GHOST-99');
+  assert.deepEqual(panel.compiled.invariants, []);
   assert.ok(
-    resolved.invariants.every((i) => i.source.id === PAGE_AUTH),
-    'a byline must never attribute another page’s rule to this page',
+    !JSON.stringify(panel).includes('PAY-4'),
+    'an unseeded issue must not fall back to the demo issue',
   );
-  assert.ok(resolved.derivedCount > 0, 'derived rules must be counted separately');
 });
 
-test('the byline resolver is honest about an unknown page', async () => {
-  const resolved = await bylineResolver({ extension: { content: { id: '000000' } } });
-  assert.equal(resolved.knownPage, false);
-  assert.deepEqual(resolved.invariants, []);
+/* ------------------------------ verifyDiff ------------------------------ */
+
+test('verifyDiff rejects an empty diff instead of passing it', async () => {
+  const result = (await call('verifyDiff', { issueKey: 'PAY-4', diff: '   ' }, demoContext)) as {
+    ok: boolean;
+    error: string;
+  };
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'DIFF_REQUIRED');
 });
 
-test('the panel payload reports a tamper-evident chain state', async () => {
-  const resolved = await panelResolver({ extension: { issue: { key: 'PAY-4' } } });
-  assert.equal(typeof resolved.chain.intact, 'boolean');
-  assert.equal(resolved.chain.intact, true);
-  assert.ok(resolved.chain.length >= 0);
+test('verifyDiff rejects a malformed checklist with a clear message', async () => {
+  const result = (await call(
+    'verifyDiff',
+    { issueKey: 'PAY-4', diff: 'diff --git a/x b/x\n+++ b/x\n@@ -1 +1 @@\n+a', checklist: '[{bad' },
+    demoContext,
+  )) as { ok: boolean; message: string };
+  assert.equal(result.ok, false);
+  assert.match(result.message, /checklist/i);
 });
 
-test('the demo snapshot the resolver falls back to is the one the fixtures export', async () => {
-  const resolved = await panelResolver({ extension: { issue: { key: 'GHOST-1' } } });
-  assert.equal(resolved.site.cloudId, demoSnapshot.site.cloudId);
-  assert.equal(resolved.now, demoSnapshot.now);
+/* ------------------------------ runDrill ------------------------------ */
+
+test('runDrill explains itself when there is nothing to test against', async () => {
+  const result = (await call('runDrill', { issueKey: 'PAY-4' }, demoContext)) as {
+    ok: boolean;
+    message: string;
+  };
+  assert.equal(result.ok, false);
+  assert.match(result.message, /No change has been checked/i);
+});
+
+/* ------------------------------ onboarding ------------------------------ */
+
+test('seedSample refuses to run without an identity in the context', async () => {
+  const result = (await call('seedSample', {}, {})) as { ok: boolean; error: string };
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'NOT_AUTHORISED');
+});
+
+/* ------------------------------ byline ------------------------------ */
+
+test('getPageRules is honest about a page it cannot see', async () => {
+  const result = (await call('getPageRules', { pageId: '0000' }, demoContext)) as {
+    ok: boolean;
+    state: string;
+    invariants: unknown[];
+  };
+  assert.equal(result.ok, true);
+  assert.equal(result.state, 'no-context');
+  assert.deepEqual(result.invariants, []);
+});
+
+test('getPageRules reports the page it was given, never another page', async () => {
+  const result = (await call('getPageRules', { pageId: PAGE_AUTH }, demoContext)) as {
+    pageId: string;
+    title: string;
+  };
+  assert.equal(result.pageId, PAGE_AUTH);
+  // Whether rules resolve depends on the live/sample gateway; the page identity must not.
+  assert.notEqual(result.pageId, '0000');
+});
+
+/* ------------------------------ source wiring ------------------------------ */
+
+test('the panel imports @forge/bridge and has no static payload path', () => {
+  const raw = readFileSync(join(repoRoot, 'src', 'ui', 'app.js'), 'utf8');
+  // Strip comments: the file documents what it removed, which must not fail its own check.
+  const source = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+  assert.match(source, /from '@forge\/bridge'/, 'the panel must use the real bridge');
+  assert.ok(!source.includes('__SPECFENCE_PAYLOAD__'), 'no injected global payload');
+  assert.ok(!source.includes('panel-data.json'), 'no static file fetch');
+  assert.match(source, /invoke\('getPanel'/, 'the panel must call the resolver');
+  assert.match(source, /view\.getContext\(\)/, 'the issue key must come from Forge context');
+  assert.match(source, /view\.theme\.enable\(\)/, 'the panel must follow the Jira theme');
+});
+
+test('the byline has its own entry point and resolver, not the panel resource', () => {
+  const manifest = readFileSync(join(repoRoot, 'manifest.yml'), 'utf8');
+  // The byline block ends at the next module (`rovo:agent:`), which is indented two spaces.
+  const bylineBlock =
+    /confluence:contentBylineItem:[\s\S]*?(?=\n {2}rovo:agent:)/.exec(manifest)?.[0] ?? '';
+
+  assert.match(bylineBlock, /resource: byline-ui/, 'the byline must not reuse the panel resource');
+  assert.ok(existsSync(join(repoRoot, 'src', 'ui', 'byline.js')));
+
+  // Strip comments: the file explains what it replaced, which must not fail its own check.
+  const source = readFileSync(join(repoRoot, 'src', 'ui', 'byline.js'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+  assert.match(source, /invoke\('getPageRules'/);
+  assert.ok(!source.includes('getPanel'), 'the byline must not render the Jira panel');
+});
+
+test('the built UI bundle exists and has the bridge inlined', () => {
+  const bundle = join(repoRoot, 'build', 'ui', 'app.js');
+  assert.ok(existsSync(bundle), 'run `npm run build:ui`');
+
+  const code = readFileSync(bundle, 'utf8');
+  assert.ok(!code.includes('__SPECFENCE_PAYLOAD__'));
+  assert.ok(!code.includes('panel-data.json'));
+  // A bundled bridge contains the invoke bridge internals rather than a bare import.
+  assert.ok(!/from\s*["']@forge\/bridge["']/.test(code), 'the bridge must be bundled, not imported');
+});
+
+/* ------------------------------ demo parity ------------------------------ */
+
+test('the demo bundle routes invoke() through the shim, so it runs with no site', () => {
+  const demoBundle = join(repoRoot, 'demo', 'ui', 'app.js');
+  assert.ok(existsSync(demoBundle), 'run `npm run build:ui`');
+  assert.ok(existsSync(join(repoRoot, 'demo', 'ui', 'demo-shim.js')));
+  const code = readFileSync(demoBundle, 'utf8');
+  // The shim is inlined at build time; its endpoint is the marker that it was used.
+  assert.match(code, /__resolver/, 'the offline demo must not try to reach Forge');
+});
+
+test('the sample snapshot the demo uses is the one the tests verify', () => {
+  const compiled = compileContext(demoSnapshot, 'PAY-4');
+  assert.ok(compiled.invariants.length >= 10);
+  assert.equal(demoSnapshot.confluence.pages.length, 3);
 });

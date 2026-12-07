@@ -9,8 +9,8 @@
  * shows exactly what the verifier did and did not see.
  */
 
-import { normalizeProposal, proposalFingerprint } from './proposal.ts';
-import type { ChangeProposal, ChangedFile, DependencyChange } from './types.ts';
+import { normalizeProposal, proposalFingerprint } from './proposal';
+import type { ChangeProposal, ChangedFile, DependencyChange } from './types';
 
 export interface DiffParseOptions {
   issueKey: string;

@@ -37,6 +37,7 @@
       "read:page:confluence",
       "write:page:confluence",
       "read:space:confluence",
+      "read:confluence-content.summary",
       "read:graph:issue:jira",
       "read:graph:project:jira",
       "read:graph:page:confluence",

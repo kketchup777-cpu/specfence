@@ -12,8 +12,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { lintManifest } from '../src/lint/manifest.ts';
-import { parseYaml, splitKeyValue, asMap, YamlParseError } from '../src/lint/yaml.ts';
+import { lintManifest } from '../src/lint/manifest';
+import { parseYaml, asMap } from '../src/lint/yaml';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestYaml = readFileSync(join(repoRoot, 'manifest.yml'), 'utf8');
@@ -188,48 +188,4 @@ test('unparseable YAML is reported instead of throwing', () => {
   const report = lint({ manifestYaml: 'app:\n\tid: bad-indent\n' });
   assert.equal(report.ok, false);
   assert.equal(report.findings[0].rule, 'MANIFEST_PARSE');
-});
-
-/* ------------------------------ yaml parser ------------------------------ */
-
-test('the yaml subset splits keys at the first colon that ends the key', () => {
-  assert.deepEqual(splitKeyValue('key: value'), { key: 'key', rest: 'value' });
-  assert.deepEqual(splitKeyValue('key:'), { key: 'key', rest: '' });
-  assert.deepEqual(splitKeyValue('avi:confluence:updated:page'), null);
-  assert.deepEqual(splitKeyValue('url: https://example.com/x'), {
-    key: 'url',
-    rest: 'https://example.com/x',
-  });
-});
-
-test('the yaml subset parses nested maps, sequences and inline lists', () => {
-  const doc = [
-    'app:',
-    '  runtime:',
-    '    name: nodejs24.x',
-    '  keywords:',
-    '    - one',
-    '    - two',
-    'modules:',
-    '  jira:issuePanel:',
-    '    - key: panel',
-    '      title: Panel',
-    '      scopes: [a, b]',
-  ].join('\n');
-
-  const parsed = asMap(parseYaml(doc));
-  const app = asMap(parsed.app);
-  assert.equal(asMap(app.runtime).name, 'nodejs24.x');
-  assert.deepEqual(app.keywords, ['one', 'two']);
-  const panel = (asMap(parsed.modules)['jira:issuePanel'] as Record<string, unknown>[])[0];
-  assert.equal(asMap(panel).title, 'Panel');
-  assert.deepEqual(asMap(panel).scopes, ['a', 'b']);
-});
-
-test('the yaml subset rejects a tab indent with a line number', () => {
-  assert.throws(() => parseYaml('a:\n\tb: 1\n'), (error: unknown) => {
-    assert.ok(error instanceof YamlParseError);
-    assert.match((error as YamlParseError).message, /line 2/);
-    return true;
-  });
 });

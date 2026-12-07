@@ -9,9 +9,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseUnifiedDiff } from '../src/core/diff.ts';
-import { normalizeProposal, proposalFingerprint } from '../src/core/proposal.ts';
-import { baselineDiff, NOW } from '../fixtures/snapshot.ts';
+import { parseUnifiedDiff } from '../src/core/diff';
+import { normalizeProposal, proposalFingerprint } from '../src/core/proposal';
+import { baselineDiff, NOW } from '../fixtures/snapshot';
 
 const opts = { issueKey: 'PAY-4', submittedAt: NOW, author: 'test-agent' };
 

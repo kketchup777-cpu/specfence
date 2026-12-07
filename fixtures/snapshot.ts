@@ -11,7 +11,7 @@
  *          ->  Goal "Zero-Downtime PCI Cutover" (at-risk)  ->  teams + page owners
  */
 
-import { doc, heading, paragraph, table, taskList, bulletList, panel, invariantCode, codeBlock, text } from './adf.ts';
+import { doc, heading, paragraph, table, taskList, bulletList, panel, invariantCode, codeBlock, text } from './adf';
 import type {
   ChangeProposal,
   ConfluencePage,
@@ -19,7 +19,7 @@ import type {
   SiteSnapshot,
   TwgGoal,
   TeamworkGraph,
-} from '../src/core/types.ts';
+} from '../src/core/types';
 
 export const NOW = '2026-12-08T14:00:00.000Z';
 
@@ -393,7 +393,7 @@ index 0000000..3f9c1ab
 +++ b/src/api/rate-limit.ts
 @@ -0,0 +1,24 @@
 +import { createHash } from 'node:crypto';
-+import { TenantLimiter } from '../auth/tenant-limiter.ts';
++import { TenantLimiter } from '../auth/tenant-limiter';
 +
 +export interface LimitDecision {
 +  allowed: boolean;
@@ -432,7 +432,7 @@ export const baselineProposal: ChangeProposal = {
       removedLines: [],
       addedLines: [
         "import { createHash } from 'node:crypto';",
-        "import { TenantLimiter } from '../auth/tenant-limiter.ts';",
+        "import { TenantLimiter } from '../auth/tenant-limiter';",
         '',
         'export interface LimitDecision {',
         '  allowed: boolean;',

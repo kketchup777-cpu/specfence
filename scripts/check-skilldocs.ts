@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { lintManifest } from '../src/lint/manifest.ts';
+import { lintManifest } from '../src/lint/manifest';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const skill = readFileSync(join(repoRoot, 'skill.md'), 'utf8');
