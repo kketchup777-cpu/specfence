@@ -1,0 +1,195 @@
+app:
+  id: ari:cloud:ecosystem::app/9f2b7c10-4d3e-4a51-9c6b-2f8ab7c31d64
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: specfnc
+    description: Compile Confluence decisions and Teamwork Graph goals into a merge gate agents must pass.
+    keywords:
+      - invariant
+      - mcp
+      - verify
+      - adr
+
+modules:
+  jira:issuePanel:
+    - key: specfence-issue-panel
+      resource: main-ui
+      resolver:
+        function: panel-resolver
+      title: SpecFence Gate
+      icon: resource:main-ui;icon.svg
+      viewportSize: medium
+
+  confluence:contentBylineItem:
+    - key: specfence-page-byline
+      resource: main-ui
+      resolver:
+        function: panel-resolver
+      title: SpecFence Invariants
+
+  rovo:agent:
+    - key: specfence-gatekeeper
+      name: SpecFence Gatekeeper
+      description: Checks a proposed change against Confluence ADRs, Jira prerequisites and Teamwork Graph goals, then cites the exact rule it breaks.
+      prompt: resource:agent-prompts;prompts/gatekeeper.txt
+      conversationStarters:
+        - What rules govern PAY-4 right now?
+        - Does this diff violate any of our ADRs?
+        - Prove the rule set still catches real violations
+      skills:
+        - spec-verification
+      actions:
+        - get-decision-context
+        - verify-change-invariants
+        - run-sabotage-check
+
+  rovo:skill:
+    - key: spec-verification
+      source:
+        dir: skills/spec-verification
+      dependencies:
+        tools:
+          - get-decision-context
+          - verify-change-invariants
+          - run-sabotage-check
+
+  rovo:mcp:
+    - key: specfence-mcp
+      name: SpecFence
+      tools:
+        - get-decision-context
+        - verify-change-invariants
+        - run-sabotage-check
+        - record-verification-receipt
+
+  action:
+    - key: get-decision-context
+      name: Get Decision Context
+      function: action-get-context
+      actionVerb: GET
+      description: Compile the active invariants that govern a Jira issue from Confluence ADRs, Jira prerequisites and Teamwork Graph goals. Read-only.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: Work item to compile context for, for example PAY-4.
+    - key: verify-change-invariants
+      name: Verify Change Against Invariants
+      function: action-verify-change
+      actionVerb: GET
+      description: Deterministically check a unified diff against the compiled invariants and return PASS, WARN or FAIL with the cited rule ids. Read-only, no model calls.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: Work item the change belongs to.
+        diff:
+          title: Unified diff
+          type: string
+          required: true
+          description: Output of `git diff`, including file headers.
+        rollbackPlan:
+          title: Rollback plan
+          type: string
+          required: false
+          description: Required when a linked Teamwork Graph goal is at risk.
+        checklist:
+          title: Checklist attestations
+          type: string
+          required: false
+          description: JSON array of {id, checked} for the governing ADR review items.
+        linkedIssues:
+          title: Declared issue links
+          type: string
+          required: false
+          description: Comma separated issue keys the change declares as prerequisites.
+    - key: run-sabotage-check
+      name: Run Sabotage Self-Test
+      function: action-sabotage-check
+      actionVerb: GET
+      description: Inject synthetic violations into the current rule set and report whether the verifier caught every one, with zero false passes and zero false alarms. Read-only.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: Work item whose rule set should be tested.
+    - key: record-verification-receipt
+      name: Record Verification Receipt
+      function: action-record-receipt
+      actionVerb: CREATE
+      description: Store a hash-chained verification receipt in Forge storage and post the verdict as a Jira comment. Writes, so it cannot run from automation-triggered agents.
+      inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: true
+          description: Work item the receipt belongs to.
+        diff:
+          title: Unified diff
+          type: string
+          required: true
+          description: The change that was verified.
+    - key: seed-demo-workspace
+      name: Seed SpecFence Demo
+      function: action-seed-demo
+      actionVerb: CREATE
+      description: Create the sample ADR pages, Jira issues and Teamwork Graph links used by the demo so judges can run the gate in one click.
+      inputs:
+        spaceKey:
+          title: Confluence space key
+          type: string
+          required: true
+          description: Space to seed the ADR pages into.
+        projectKey:
+          title: Jira project key
+          type: string
+          required: true
+          description: Project to seed the demo issues into.
+
+  function:
+    - key: panel-resolver
+      handler: src/forge/resolvers.panelResolver
+    - key: action-get-context
+      handler: src/forge/actions.getContext
+    - key: action-verify-change
+      handler: src/forge/actions.verifyChangeAction
+    - key: action-sabotage-check
+      handler: src/forge/actions.sabotageCheck
+    - key: action-record-receipt
+      handler: src/forge/actions.recordReceipt
+    - key: action-seed-demo
+      handler: src/forge/seed.runSeedHandler
+    - key: consumer-graph-sync
+      handler: src/forge/consumer.consumerHandler
+
+  trigger:
+    - key: specfence-graph-sync-trigger
+      function: consumer-graph-sync
+      events:
+        - avi:confluence:updated:page
+        - avi:jira:updated:issue
+
+resources:
+  - key: main-ui
+    path: src/ui
+  - key: agent-prompts
+    path: prompts
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - read:graph:issue:jira
+    - read:graph:project:jira
+    - read:graph:page:confluence
+    - read:graph:goal:atlassian
+    - read:graph:team:atlassian
+    - read:graph:user:atlassian

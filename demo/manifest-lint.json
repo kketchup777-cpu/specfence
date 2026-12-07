@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "findings": [],
+  "summary": {
+    "modules": [
+      "jira:issuePanel",
+      "confluence:contentBylineItem",
+      "rovo:agent",
+      "rovo:skill",
+      "rovo:mcp",
+      "action",
+      "function",
+      "trigger"
+    ],
+    "actions": [
+      "get-decision-context",
+      "verify-change-invariants",
+      "run-sabotage-check",
+      "record-verification-receipt",
+      "seed-demo-workspace"
+    ],
+    "mcpTools": [
+      "get-decision-context",
+      "verify-change-invariants",
+      "run-sabotage-check",
+      "record-verification-receipt"
+    ],
+    "skillTools": [
+      "get-decision-context",
+      "verify-change-invariants",
+      "run-sabotage-check"
+    ],
+    "scopes": [
+      "storage:app",
+      "read:jira-work",
+      "write:jira-work",
+      "read:page:confluence",
+      "write:page:confluence",
+      "read:space:confluence",
+      "read:graph:issue:jira",
+      "read:graph:project:jira",
+      "read:graph:page:confluence",
+      "read:graph:goal:atlassian",
+      "read:graph:team:atlassian",
+      "read:graph:user:atlassian"
+    ],
+    "runsOnAtlassian": true
+  }
+}

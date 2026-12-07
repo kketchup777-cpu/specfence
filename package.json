@@ -1,0 +1,30 @@
+{
+  "name": "specfence",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Compile Confluence decisions, Jira prerequisites and Teamwork Graph goals into a deterministic merge gate that coding agents must pass.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "scripts": {
+    "test": "node --test tests/",
+    "test:core": "node --test tests/core.*",
+    "eval": "./eval.sh",
+    "build:demo": "node scripts/build-demo.ts",
+    "serve:demo": "node scripts/serve-demo.ts",
+    "scenarios": "node scripts/run-scenarios.ts",
+    "lint:manifest": "node scripts/lint-manifest.ts",
+    "check": "node scripts/typecheck.ts",
+    "verify": "npm test && ./eval.sh"
+  },
+  "keywords": [
+    "forge",
+    "atlassian",
+    "mcp",
+    "rovo",
+    "teamwork-graph"
+  ],
+  "devDependencies": {}
+}
