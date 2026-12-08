@@ -87,7 +87,8 @@ printf '\nDeterminism\n'
 gate "same context compiles to the same fingerprint" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-determinism.ts
 gate "receipt chain is tamper-evident" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-receipts.ts
 gate "committed demo payload matches a fresh build" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-freshness.ts
-gate "in-Jira resolver agrees with the offline panel" node --no-deprecation --import ./scripts/resolve-ts.mjs --test tests/resolvers.test.ts
+gate "resolver contract matches the panel (getPanel/verifyDiff/drill)" node --no-deprecation --import ./scripts/resolve-ts.mjs --test tests/resolvers.test.ts
+gate "every panel state renders without overflow (390/760px)" node scripts/render-states.mjs
 
 # ---------------------------------------------------------------- 4. submission
 printf '\nSubmission readiness\n'

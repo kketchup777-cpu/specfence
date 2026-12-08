@@ -38,7 +38,9 @@ export interface SeedResult {
 }
 
 const DEFAULT_SPACE = 'DEMO';
-const DEFAULT_PROJECT = 'DEMO';
+const DEFAULT_PROJECT = 'PAY';
+/** A project key must be 2-10 uppercase alphanumerics starting with a letter. */
+const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 
 function siteHost(deps: SeedDeps): string | null {
   if (deps.siteUrl) {
@@ -65,13 +67,77 @@ async function anySpaceId(): Promise<{ id: string; key: string } | null> {
   return hit ? { id: hit.id, key: hit.key } : null;
 }
 
-async function projectKeyFor(preferred: string): Promise<string | null> {
+async function findProject(preferred: string): Promise<string | null> {
   const res = await requestJira(route`/rest/api/3/project/search?query=${preferred}&maxResults=50`);
   if (!res.ok) return null;
   const body = (await res.json()) as { values?: { key: string; projectTypeKey?: string }[] };
   const values = body.values ?? [];
   const exact = values.find((p) => p.key === preferred);
   return (exact ?? values.find((p) => p.projectTypeKey === 'software') ?? values[0])?.key ?? null;
+}
+
+/**
+ * Creates the demo project when the site has none.
+ *
+ * A fresh developer site starts with zero Jira projects, so "install from a link and press one
+ * button" was impossible: the seeder found no project and gave up. Creating one is a single POST
+ * with the company-managed template, which needs no admin add-ons.
+ */
+async function createProject(
+  key: string,
+  name: string,
+  leadAccountId: string,
+): Promise<{ key: string } | { error: string }> {
+  const res = await requestJira(route`/rest/api/3/project`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      key,
+      name,
+      projectTypeKey: 'software',
+      projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-simplified-agility-kanban',
+      description: 'Seeded by SpecFence so the gate has real decisions to enforce.',
+      // Jira rejects a project without a lead; the installing user is the only valid choice.
+      leadAccountId,
+    }),
+  });
+
+  if (res.ok) {
+    const body = (await res.json()) as { key: string };
+    return { key: body.key };
+  }
+  const text = await safeText(res);
+  return { error: `${res.status}: ${text.slice(0, 240)}` };
+}
+
+async function projectKeyFor(
+  preferred: string,
+  leadAccountId: string,
+): Promise<{ key: string | null; created: boolean; note: string }> {
+  const existing = await findProject(preferred);
+  if (existing) return { key: existing, created: false, note: `using existing project ${existing}` };
+
+  const key = PROJECT_KEY.test(preferred) ? preferred : DEFAULT_PROJECT;
+  const created = await createProject(key, 'SpecFence Payments', leadAccountId);
+  if ('key' in created) {
+    return { key: created.key, created: true, note: `created project ${created.key}` };
+  }
+
+  // Fall back to any project that does exist, so a naming clash does not block the demo.
+  const fallback = await findProject('');
+  if (fallback) {
+    return { key: fallback, created: false, note: `could not create ${key} (${created.error}); using ${fallback}` };
+  }
+  return { key: null, created: false, note: `could not create a project: ${created.error}` };
+}
+
+/** Forge's fetch returns its own Response type, so this stays structural. */
+async function safeText(res: { text(): Promise<string> }): Promise<string> {
+  try {
+    return await res.text();
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -114,18 +180,19 @@ export async function seedSampleWorkspace(
     };
   }
 
-  const projectKey = await projectKeyFor(options.projectKey ?? DEFAULT_PROJECT);
-  if (!projectKey) {
+  const project = await projectKeyFor(options.projectKey ?? DEFAULT_PROJECT, deps.accountId);
+  if (!project.key) {
     return {
       ok: false,
       openIssueKey: null,
       createdPages: [],
       createdIssues: [],
       links: [],
-      skipped: [],
-      message: 'No Jira project is visible to this app. Install with Jira access, or pass a projectKey.',
+      skipped: [project.note],
+      message: project.note,
     };
   }
+  const projectKey = project.key;
 
   const plan = buildSeedPlan(demoSnapshot, `https://${host}`);
   const createdPages: SeedResult['createdPages'] = [];
@@ -235,16 +302,16 @@ export async function seedSampleWorkspace(
     createdIssues[0]?.liveKey ??
     null;
 
+  const ok = createdPages.length > 0 && createdIssues.length > 0;
   return {
-    ok: createdPages.length > 0 && createdIssues.length > 0,
+    ok,
     openIssueKey,
     createdPages,
     createdIssues,
     links,
     skipped,
-    message:
-      createdPages.length > 0 && createdIssues.length > 0
-        ? `Created ${createdPages.length} ADR page(s) and ${createdIssues.length} issue(s) in ${space.key} / ${projectKey}. Open ${openIssueKey} to see the compiled rules.`
-        : `Seeding did not complete. ${skipped.slice(0, 4).join('; ')}`,
+    message: ok
+      ? `Seeded ${createdPages.length} ADR page(s) and ${createdIssues.length} issue(s) in ${space.key} / ${projectKey} (${project.note}). Open ${openIssueKey} to see the compiled rules.`
+      : `Seeding did not complete. ${project.note}. ${skipped.slice(0, 4).join('; ')}`,
   };
 }

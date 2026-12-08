@@ -15,21 +15,25 @@ done. The same tools back a Rovo agent and a Rovo skill.
   same change and context always produce the same result, at no Forge LLM cost.
 - **No remotes, no external fetch.** The manifest declares no `remotes` and no
   `permissions.external`, and `scripts/check-no-egress.ts` fails the build if either appears.
-  This is designed to qualify for Atlassian's *Runs on Atlassian* programme. Eligibility is
-  confirmed by `forge eligibility` after deploy, which has not been run yet.
-- **Offline test harness.** `npm test` and `./eval.sh` need Node 22.6+ and nothing else.
+  `forge deploy` reports the version is *eligible for the Runs on Atlassian program*.
+- **Offline test harness.** 151 tests and 18 `eval.sh` gates, no network, Node 22.6+.
 
-## Status (2026-12-07)
+## Status (2026-12-08)
 
 | Part | State |
 | --- | --- |
-| Deterministic core (`src/core/`) | Done. 133 offline tests pass; `./eval.sh` 15/15. |
-| Offline panel (`npm run serve:demo`) | Works, with fixture data only. |
-| Forge deployment | **Not deployed yet.** Needs the owner's Atlassian developer site. |
-| Live Jira/Confluence/Teamwork Graph reads | Written, **not yet run on a site**, with known fixes outstanding (`docs/JUDGE-REPORT.md` R1, R5). |
-| In-product UI redesign | Specified in `DESIGN.md`, not yet built. |
+| Deterministic core (`src/core/`) | Done. 151 offline tests; `./eval.sh` 18/18. |
+| Panel wired to a real backend | Done: `@forge/bridge` `invoke('getPanel')` + `view.getContext()`; no static payload. |
+| Fence Line UI + all panel states | Done, with `?state=` renders gated for horizontal overflow at 390/760px. |
+| Forge deployment | **Deployed to production and development**, installed on `specfence-dev` (Jira + Confluence, 4 installations). |
+| Jira issue panel on the live site | **Blocker:** Jira's roster returns `uiModifications: []`, so no Forge UI module is offered. See `docs/CLAIMS.md`. |
+| Live Jira/Confluence reads | Written with `route` templates; not exercised because the panel never ran. |
+| Teamwork Graph, live | **Not demonstrated.** Scopes granted; no live read yet. |
+| Rovo agent/skill/MCP at runtime | Declared and lint-clean; **not demonstrated** (Rovo availability on the site unknown). |
 
-Everything below describes what the code does today unless it says otherwise.
+Every claim is tiered in **[`docs/CLAIMS.md`](docs/CLAIMS.md)** — verified locally, verified on the
+live site, or not demonstrated. Read that before quoting this file. Everything below describes
+what the code does today unless it says otherwise.
 
 ---
 
@@ -123,19 +127,24 @@ src/forge/                   Platform adapters (the only code that touches Atlas
   receipt-store.ts           Forge storage receipt chain
 
 src/ui/                      Panel: no framework, no CDN, no external font
+  app.js                     Real @forge/bridge client (invoke / view / router)
+  fence.js                   Fence Line layout — pure, unit-tested
+  byline.js                  Confluence byline (own resource and resolver)
+  demo-bridge.js             Loopback shim used only by the offline demo build
 src/lint/                    Manifest linter for documented Forge/Rovo limits
 fixtures/                    Sample site snapshot + 18-scenario regression corpus
-tests/                       133 tests, offline
+tests/                       151 tests, offline
 scripts/                     eval gates and the offline demo server
 ```
 
 ## Run it locally
 
 ```bash
-npm test            # 133 tests, no dependencies, no network
-./eval.sh           # 15 gates; exits non-zero on failure
+npm test            # 151 tests, no network
+./eval.sh           # 18 gates; exits non-zero on failure
 npm run scenarios   # 18 scenarios with pinned verdicts
-npm run build:demo  # regenerate src/ui/panel-data.json
+npm run build:ui    # bundle build/ui + build/byline (inline @forge/bridge)
+npm run build:demo  # rebuild the offline demo workspace
 npm run serve:demo  # http://127.0.0.1:4321, the panel with fixture data, no Atlassian account
 ```
 
@@ -144,29 +153,35 @@ reports that it skipped.
 
 ## Deploying
 
-These steps need an Atlassian account and haven't been carried out yet:
+Deploy and install are done; what remains is the panel blocker in `docs/CLAIMS.md`.
 
-1. `npm install -g @forge/cli`, then `forge login` with an API token from
-   `https://id.atlassian.com/manage/api-tokens`.
-2. `forge site provision` for a developer site with Jira, Confluence and Rovo.
-3. `forge register` and put the real id in `manifest.yml` `app.id` (the current value is a
-   placeholder).
-4. `forge deploy -e production`, then Developer Console → Distribution → Sharing for an
-   installation link. Because the app requests Teamwork Graph scopes, the installer must be
-   an **organization admin**.
-5. For external MCP clients, a site or org admin enables the app's tools under
-   **Atlassian Administration → Apps → Sites → `<site>` → Connected apps** (off by default),
-   then connects a client to `https://mcp.atlassian.com/forge/<appId>`.
+```bash
+npm install -g @forge/cli && forge login          # API token from id.atlassian.com
+npm run build:ui                                  # Forge serves build/ui, not src/ui
+forge deploy -e production
+forge install --site <site> --product jira       -e production
+forge install --site <site> --product confluence -e production
+forge lint                                        # gated in ./eval.sh
+```
+
+Then: run the `seed-demo-workspace` action (or press **Load sample workspace** on an issue with no
+rules), and open a seeded issue. For external MCP clients, a site or org admin enables the app's
+tools under **Atlassian Administration → Apps → Sites → `<site>` → Connected apps** (off by
+default) and connects a client to `https://mcp.atlassian.com/forge/<appId>`. An installation link
+comes from Developer Console → Distribution → Sharing, and needs an **org admin** installer
+because of the Teamwork Graph scopes.
 
 ## Known limitations
 
-- **Live path unverified.** The Forge glue (UI ↔ resolver wiring, `@forge/*` packages,
-  Teamwork Graph call shape, seeder links) has open defects listed in
-  `docs/JUDGE-REPORT.md` §2. Until those land and are exercised on a site, treat the in-Jira
-  behaviour as unproven.
-- **Teamwork Graph.** Reads must run as the user and need org-admin-approved
-  `read:graph:*` scopes. Without them, goal and team rules aren't compiled and a diagnostic is
-  recorded instead.
+- **The Jira issue panel did not render on the live site.** Jira's roster query returns
+  `uiModifications: []` for the issue, on a production install, after a clean reinstall, and with a
+  panel-only manifest. Manifest schema, resource packaging (3 hosted resources uploaded),
+  installation (4 registrations, `Up-to-date`), scopes (granted) and the icon form were all ruled
+  out. The next step is a site provisioned by `forge site provision`, signed in as the entrant.
+- **Teamwork Graph, live.** Reads run as the user and need `read:graph:*` scopes, which this site
+  granted, but no live read has returned data yet: no UI module ran, and no goal is linked to the
+  seeded issue. Without goal data a `TWG_UNAVAILABLE` diagnostic is recorded rather than a silent
+  omission. The gateway uses curated queries only (no raw Cypher), as required for new apps.
 - **Preview features.** `rovo:mcp`, `rovo:skill` and the `app.rovo` block are Preview.
   `src/lint/manifest.ts` enforces the documented limits (one `rovo:mcp`, `tag` ≤ 8 chars,
   description ≤ 100, keywords ≤ 50 combined, names ≤ 30), but Preview behaviour can change.

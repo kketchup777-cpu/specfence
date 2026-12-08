@@ -998,7 +998,9 @@ function render() {
   wrap.appendChild(header(panel));
 
   if (panel.state === 'no-context') {
-    wrap.appendChild(contextNotice(panel));
+    // `contextNotice` returns null when there is nothing to report; appending null throws.
+    const notice = contextNotice(panel);
+    if (notice) wrap.appendChild(notice);
     wrap.appendChild(emptyState(panel));
     root.appendChild(wrap);
     return;

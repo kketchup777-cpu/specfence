@@ -53,6 +53,19 @@ for (const name of [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.d
 
 if (!pkg.engines?.node) problems.push('package.json must pin a Node engine range');
 
+// The README claims MIT; the licence file is what makes the claim true.
+const licensePath = join(repoRoot, 'LICENSE');
+if (!existsSync(licensePath)) {
+  problems.push('LICENSE file is missing (README claims MIT)');
+} else {
+  const license = readFileSync(licensePath, 'utf8');
+  if (!/^MIT License/m.test(license)) problems.push('LICENSE is not the MIT text');
+  if (!/Copyright \(c\) \d{4} kketchup777-cpu/.test(license)) {
+    problems.push('LICENSE copyright holder must be kketchup777-cpu, the public publishing account');
+  }
+}
+if (pkg.license !== 'MIT') problems.push('package.json license must match LICENSE (MIT)');
+
 // Every script the docs promise must exist and point at a real file.
 for (const [name, script] of Object.entries(pkg.scripts ?? {})) {
   const referenced = /(?:^|\s)(scripts\/[^\s]+\.(?:ts|mjs|js))/.exec(script)?.[1];

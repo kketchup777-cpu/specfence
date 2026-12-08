@@ -1080,7 +1080,8 @@ function render() {
   if (stripe) wrap.appendChild(stripe);
   wrap.appendChild(header(panel));
   if (panel.state === "no-context") {
-    wrap.appendChild(contextNotice(panel));
+    const notice2 = contextNotice(panel);
+    if (notice2) wrap.appendChild(notice2);
     wrap.appendChild(emptyState(panel));
     root.appendChild(wrap);
     return;

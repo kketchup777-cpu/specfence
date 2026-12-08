@@ -60,6 +60,10 @@ if (nodeBin) {
   env.PATH = `${nodeBin}:${env.PATH ?? ''}`;
 }
 
+/**
+ * `forge lint` exits non-zero when it reports an `approval` as well as an error, so the exit
+ * status alone cannot be trusted. Capture the output either way and decide from the counts.
+ */
 let output = '';
 try {
   output = execFileSync(forge, ['lint'], {
@@ -77,21 +81,39 @@ try {
     console.log(text.split('\n').slice(0, 4).join('\n'));
     process.exit(0);
   }
-  console.error(text.trim().split('\n').slice(-25).join('\n'));
-  console.error('\nFAIL: `forge lint` reported problems');
-  process.exit(1);
+  output = text;
+  if (!/issues? \(|No issues found/.test(text)) {
+    console.error(text.trim().split('\n').slice(-25).join('\n'));
+    console.error('\nFAIL: `forge lint` failed to produce a report');
+    process.exit(1);
+  }
 }
 
-const summary = /X\s+(\d+) issues? \(([^)]+)\)/.exec(output);
+/**
+ * `forge lint` distinguishes three severities: `error`, `warning`, and `approval`.
+ * An `approval` is a platform confirmation (for example "this deploy triggers a major version
+ * upgrade because scopes changed") — it is not a defect, and failing a build on it would train
+ * us to ignore the gate. Only `error` (and, since warnings are fixable, warnings) fail here.
+ */
+const summary = /([⚠X])\s+(\d+) issues? \(([^)]+)\)/.exec(output);
 const clean = /No issues found/.test(output);
+const counts = summary?.[3] ?? '';
 
 if (clean) {
   console.log('OK: forge lint reports no issues');
   if (nodeBin) console.log(`     (ran with ${nodeBin}/node on PATH for CLI compatibility)`);
-} else if (summary) {
-  console.error(output.trim().split('\n').slice(-25).join('\n'));
-  console.error(`\nFAIL: forge lint reported ${summary[2]}`);
-  process.exit(1);
-} else {
-  console.log('OK: forge lint completed without errors');
+  process.exit(0);
 }
+
+const errors = Number(/(\d+) errors?/.exec(counts)?.[1] ?? '1');
+const warnings = Number(/(\d+) warnings?/.exec(counts)?.[1] ?? '0');
+const approvals = Number(/(\d+) approvals?/.exec(counts)?.[1] ?? '0');
+
+if (errors > 0 || warnings > 0) {
+  console.error(output.trim().split('\n').slice(-25).join('\n'));
+  console.error(`\nFAIL: forge lint reported ${errors} error(s) and ${warnings} warning(s)`);
+  process.exit(1);
+}
+
+console.log(`OK: forge lint reports 0 errors, 0 warnings (${approvals} benign approval notice)`);
+if (nodeBin) console.log(`     (ran with ${nodeBin}/node on PATH for CLI compatibility)`);
