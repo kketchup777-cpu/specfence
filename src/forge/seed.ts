@@ -38,6 +38,38 @@ export interface SeedPlan {
   digest: string;
 }
 
+/**
+ * Rewrites the issue keys a seeded document cites, on the serialised ADF.
+ *
+ * Why this exists: the ADR pages are written before the issues, and an authored `required-link`
+ * rule inside them names a fixture key. On a judge's site that key may never be created, and then
+ * the rule demands a ticket nobody can close — a gate that can never PASS, no matter what the judge
+ * does. After seeding, every cited key that *was* created is substituted for its live key.
+ *
+ * Keys outside `keyMap` are left exactly as written. A citation the seeder did not create is a
+ * broken rule, and quietly retargeting it to something unrelated would hide that instead of fixing
+ * it.
+ *
+ * Applied to the JSON string, not by walking the tree, so every other byte of the page is
+ * preserved — the body is what a reader sees and what the freshness rule hashes.
+ */
+export function substituteIssueKeys(body: ConfluencePage['body'], keyMap: Map<string, string>): {
+  body: ConfluencePage['body'];
+  changed: boolean;
+} {
+  const substituted = [...keyMap.entries()].filter(([fixture, live]) => fixture !== live);
+  if (substituted.length === 0) return { body, changed: false };
+
+  let text = JSON.stringify(body);
+  let changed = false;
+  for (const [fixtureKey, liveKey] of substituted) {
+    if (!text.includes(fixtureKey)) continue;
+    text = text.split(fixtureKey).join(liveKey);
+    changed = true;
+  }
+  return changed ? { body: JSON.parse(text) as ConfluencePage['body'], changed } : { body, changed };
+}
+
 export function buildSeedPlan(snapshot: SiteSnapshot = demoSnapshot, baseUrl = 'https://demo.atlassian.net'): SeedPlan {
   const pages: SeedPagePlan[] = snapshot.confluence.pages.map((page) => ({
     pageId: page.id,

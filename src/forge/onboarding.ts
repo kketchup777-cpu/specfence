@@ -21,7 +21,7 @@ import { asUser, requestJira, route } from '@forge/api';
 
 import { assertKey, assertRoute } from './routes';
 
-import { buildSeedPlan } from './seed';
+import { buildSeedPlan, substituteIssueKeys } from './seed';
 import { demoSnapshot } from '../../fixtures/snapshot';
 
 export interface SeedOptions {
@@ -176,6 +176,56 @@ async function safeText(res: { text(): Promise<string> }): Promise<string> {
 }
 
 /**
+ * Replaces fixture issue keys inside the seeded ADR bodies with the keys that really exist.
+ *
+ * The policy blocks are JSON inside a `specfence` code block, so the substitution is applied to the
+ * serialised document: `"issueKey": "PAY-91"` becomes `"issueKey": "KAN-57"`. Doing it on the JSON
+ * string rather than walking the ADF tree keeps every other byte of the page identical, which
+ * matters because the page body is what a reader (and `check-freshness`) sees.
+ *
+ * Only keys in `issueKeyMap` are substituted. A citation of an issue the seeder did not create is a
+ * broken rule, and rewriting it to something unrelated would hide that instead of fixing it.
+ */
+async function rewriteSeededPages(input: {
+  entries: SeedResult['createdPages'];
+  pageIdMap: Map<string, string>;
+  issueKeyMap: Map<string, string>;
+  skipped: string[];
+}): Promise<number> {
+  const { entries, pageIdMap, issueKeyMap, skipped } = input;
+  if (issueKeyMap.size === 0) return 0;
+
+  let updated = 0;
+  for (const entry of entries) {
+    const fixturePage = demoSnapshot.confluence.pages.find((p) => p.id === entry.fixtureId);
+    if (!fixturePage) continue;
+
+    const { body, changed } = substituteIssueKeys(fixturePage.body, issueKeyMap);
+    if (!changed) continue;
+
+    const livePageId = pageIdMap.get(entry.fixtureId) ?? entry.liveId;
+    const res = await asUser().requestConfluence(
+      assertRoute(route`/wiki/api/v2/pages/${assertKey(livePageId, 'rewrite page')}`, 'update page'),
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          id: livePageId,
+          status: 'current',
+          title: fixturePage.title,
+          // Confluence rejects an update that does not advance the version number.
+          version: { number: (fixturePage.version ?? 1) + 1 },
+          body: { representation: 'atlas_doc_format', value: JSON.stringify(body) },
+        }),
+      },
+    );
+    if (res.ok) updated += 1;
+    else skipped.push(`page rewrite failed (${res.status}): ${fixturePage.title}`);
+  }
+  return updated;
+}
+
+/**
  * Seeds the sample workspace.
  *
  * Idempotency: pages are matched by title first, so pressing the button twice updates nothing
@@ -230,6 +280,15 @@ export async function seedSampleWorkspace(
   const projectKey = project.key;
 
   const plan = buildSeedPlan(demoSnapshot, `https://${host}`);
+
+  // The ADR pages are written *before* the issues exist, and an authored `required-link` rule in
+  // them names a fixture key (`PAY-91`). On a judge's site that key is never created, so the rule
+  // demanded a ticket nobody could close and the gate could not return PASS no matter what the
+  // judge did. Fix: re-apply the pages after the issues exist, with every cited key rewritten to
+  // the issue that was actually created. Seeded rules then only point at issues the seeder made.
+  //
+  // The first pass above already created the pages, so the rewrite is an update, not a second
+  // create; `pagesWritten` tracks which live page id belongs to which fixture page id.
   const createdPages: SeedResult['createdPages'] = [];
   const createdIssues: SeedResult['createdIssues'] = [];
   const links: string[] = [];
@@ -337,6 +396,13 @@ export async function seedSampleWorkspace(
     }
   }
 
+  // Second pass over the ADR pages: rewrite every fixture issue key they cite to the live key the
+  // seeder actually created. An authored rule naming `PAY-91` on a site where `PAY-91` was never
+  // created is unsatisfiable, which made a live PASS unreachable even after the judge closed the
+  // seeded prerequisite. Only keys that were created are substituted, so a citation of a ticket
+  // the seeder did not make is left exactly as written rather than silently retargeted.
+  const rewritten = await rewriteSeededPages({ entries: createdPages, pageIdMap, issueKeyMap, skipped });
+
   const openIssueKey =
     createdIssues.find((i) => i.fixtureKey === plan.issues[0]?.key)?.liveKey ??
     createdIssues[0]?.liveKey ??
@@ -352,7 +418,11 @@ export async function seedSampleWorkspace(
     skipped,
     message: ok
       ? `Seeded ${createdPages.length} ADR page(s) and ${createdIssues.length} issue(s) in ${space.key} / ${projectKey} ` +
-        `(${project.note}). Open ${openIssueKey} to see the compiled rules.`
+        `(${project.note}). ` +
+        (rewritten > 0
+          ? `Rules that name a prerequisite now point at the issues just created (${rewritten} page(s) updated). `
+          : '') +
+        `Open ${openIssueKey} to see the compiled rules.`
       : `Seeding did not complete (${project.note}). ${skipped.slice(0, 4).join('; ')}`,
   };
 }

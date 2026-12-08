@@ -33,7 +33,7 @@ If a claim drifts to a lower tier, change the submission copy — do not soften 
 | Every tool a judge can call is callable with its declared inputs | Manifest schema vs handler fields | `tests/tools.test.ts` |
 | No third-party runtime in the verdict path | SHA-256, canonical JSON, glob, ADF reader, diff parser are first-party | `docs/LICENCES.md` |
 
-Reproduce: `npm test` (191 tests) and `./eval.sh` (19 gates; one, the headless layout render,
+Reproduce: `npm test` (205 tests) and `./eval.sh` (19 gates; one, the headless layout render,
 prints `SKIP` unless `playwright-core` is installed, and `eval.sh` now counts a skip as skipped
 rather than as a pass).
 
@@ -73,6 +73,7 @@ instrument, and the "blocker" below was a misdiagnosis. The panel renders and ca
 | The byline explains its count against the panel's | Live `ADR-AUTH-03`: "This page defines 5 rules; PAY-2 is governed by 10 rules from 3 sources. The rest come from ADR-DATA-02 … (INV-CHECK-02, INV-DATA-01, INV-DATA-02, INV-DATA-03) and PAY-3 (INV-LINK-01)." |
 | Only one SpecFence panel is offered per issue | The development environment is uninstalled from specfence-dev; `forge install list -e development` is empty and the issue view shows one "SpecFence Gate" section |
 | Superseded ADRs stop firing, from live page data | `PAY-2` panel: "INV-AUTH-09 is inactive: ADR-AUTH-02: Session Token Format (superseded) was superseded by ADR-AUTH-03" |
+| **Rovo Chat answers through the live app** (`rovo:agent` → `get-decision-context` → Jira/Confluence/Teamwork Graph) | On `one-atlas-vfan.atlassian.net`, Production v4.12.0: *SpecFence Gatekeeper* was asked **"What rules govern MOBL-57 right now?"** and answered, with no error and no seed proposal:<br><br>"Nothing governs MOBL-57 right now. There are 0 active invariants. No Confluence ADR pages are linked to the issue, and the Teamwork Graph reports no linked goals. Without these links, a PASS verdict would be meaningless as no authored rules apply. To enforce specific decisions, you must link an ADR page as a Jira web link or label the issue with adr-\<topic\> to match a page."<br><br>This is the honest-0-rule state on an issue the app governs nothing on, and it is the *correct* answer: the agent read real Jira context, found no ADR link, and said so instead of inventing a rule. Two defects found on the way (a `cloudId` assumption and an offered seed card) are fixed in this commit. |
 | The Confluence byline renders and lists the page's rules | `ADR-AUTH-03` (page 458754) byline: "SpecFence Invariants (Development)" → "· 5 rules" → INV-AUTH-01..04, INV-CHECK-01 with severities, and "Governs: PAY-2" |
 
 ---
@@ -84,8 +85,8 @@ instrument, and the "blocker" below was a misdiagnosis. The panel renders and ca
 | **Teamwork Graph integration, live** | **Reachable, goal data absent** | The gateway calls the documented curated queries (`jiraWorkItemGoals`, `jiraWorkItemLinkedExternalPullRequests`, `jiraWorkItemLinkedExternalDeployments`) as the user with Relay `edges`. On the live site `forge logs` shows `twg echo -> ok`, so the graph answers; no goal is linked to the seeded issue, so no goal-alignment rule has fired from live data. Without the scope or data the compiler emits `TWG_UNAVAILABLE`, so a verdict never silently omits goal rules. Settled by: a goal in any status linked to the issue, then one `get-decision-context` call. |
 | Goal rules driving rule severity | Partially demonstrated | Asserted in `tests/core.compiler.test.ts` from fixture data (an at-risk goal escalates its rule to `blocker`). The same code reads live data. |
 | Page ownership → approval window | **Not demonstrated** | No curated query exposes page-owner review timestamps, so `pageOwners` is empty live and the ownership rule is skipped rather than invented. |
-| `rovo:agent` reaching the tool, live | **Reached, then failed — fixed in this commit, not yet re-tested** | Rovo Chat on `one-atlas-vfan` lists *SpecFence Gatekeeper*, and asking "what rules govern MOBL-57 right now?" did invoke `get-decision-context`. The tool then returned `SERVICE_UNAVAILABLE: "live mode requires a cloudId from the Forge resolver context"`, because a Rovo action supplies `installContext` and no `cloudId`. The handler now resolves the site id from `cloudId`, `siteId` or the `installContext` ARI, and answers from Jira and Confluence even when none is present. Covered offline by `tests/forge.identity.test.ts`. Settled by: one Rovo question on the redeployed app. |
 | `rovo:skill` / `rovo:mcp` at runtime | **Not demonstrated** | Declared in the manifest and accepted by `forge lint`, and the tool schemas are exercised offline (`tests/tools.test.ts`). The Rovo skill and the MCP client path have not been run. |
+| Rovo answer on a *governed* issue | **Not demonstrated** | The live run below was on an issue with no linked ADR, so the agent had nothing to cite. A governed issue's rule list from Rovo Chat has not been seen. |
 | `verify-change-invariants` over a real MCP client | **Not demonstrated** | Requires the Connected-apps toggle and OAuth consent by an admin. |
 
 ---
@@ -95,9 +96,9 @@ instrument, and the "blocker" below was a misdiagnosis. The panel renders and ca
 1. **Teamwork Graph goal data.** Needs a goal linked to the seeded issue so `INV-GOAL-*` can
    appear from live data. The graph itself answers (`twg echo -> ok`); it is the goal link that
    is missing, so goal-alignment is proven from fixtures only.
-2. **Rovo, re-tested after the identity fix.** The agent is installed and does call the tool; the
-   call failed on a `cloudId` assumption that this commit removes. One question in Rovo Chat on
-   the redeployed app decides whether the agent surface is demonstrated or merely declared.
+2. **Rovo on a governed issue.** Rovo Chat now works live (tier B above) on an issue with no linked
+   ADR. What is still unseen is the same question on an issue the app *does* govern, which would
+   return the compiled rule list. One question on a seeded issue settles it.
 3. **MCP Connected apps toggle + OAuth consent** for the external-client demo.
 4. **Demo video.** Everything else in the submission is verified; the YouTube URL is the last
    empty field.

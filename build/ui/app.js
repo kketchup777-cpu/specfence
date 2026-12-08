@@ -6908,7 +6908,9 @@ function drawer(panel) {
     // now is worth more than a PASS claim the next click cannot honour.
     state.compliant.passesAsIs ? el("p", { class: "sf-sample-line", text: "Every prerequisite is closed, so Verify should return PASS." }) : el("p", { class: "sf-sample-line sf-sample-warn" }, [
       el("span", {
-        text: "One thing is outside the diff: " + state.compliant.prerequisite.openPrerequisites.map((p) => `${p.key} is '${p.status}' and has to be ${p.requireStatus.join("/")}`).join("; ") + ". Until it is, Verify returns FAIL on that rule and nothing else."
+        // Say what the judge can do about it, not just that it is blocked: the prerequisite
+        // is an issue the seeder created, so moving it to Done is a real action.
+        text: "Outside the diff: " + state.compliant.prerequisite.openPrerequisites.map((p) => `${p.key} is '${p.status}', needs ${p.requireStatus.join(" or ")}`).join("; ") + ". Move it to Done in Jira, then press Verify again \u2014 until then that rule is the only thing failing."
       })
     ])
   ]) : null;

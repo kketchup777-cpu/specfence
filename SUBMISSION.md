@@ -67,7 +67,7 @@ permissions. Verification runs in Forge functions with no LLM call.
 | Track | Qualifying modules | Evidence |
 | --- | --- | --- |
 | **Best app with Atlassian MCP** | `rovo:mcp` exposing 4 tools, plus an open-source `skill.md` for third-party MCP clients | `manifest.yml`, `skill.md`. The tool schemas are the ones the handlers read (`tests/tools.test.ts`); calling them over a real MCP client still needs the site admin's **Connected apps** toggle, so it is listed as unexercised below. |
-| **Best Agents (Rovo)** | `rovo:agent` + reusable `rovo:skill` + the 5 `action` modules those tools are built on | `manifest.yml`, `skills/spec-verification/SKILL.md`, `prompts/gatekeeper.txt`. The same service code path is exercised live through the panel; the Rovo surface itself was not run because Rovo is not enabled on the test site. |
+| **Best Agents (Rovo)** | `rovo:agent` + reusable `rovo:skill` + the 5 `action` modules those tools are built on | `manifest.yml`, `skills/spec-verification/SKILL.md`, `prompts/gatekeeper.txt`. **Verified live** on Production v4.12.0: asking *SpecFence Gatekeeper* in Rovo Chat "What rules govern MOBL-57 right now?" returned the compiled context — "Nothing governs MOBL-57 right now. There are 0 active invariants…" — with no error and no write proposal. On an issue the app does not govern the honest answer is zero rules, and that is what it said. A governed issue's rule list from Rovo Chat is still unseen. |
 | **Best apps with Teamwork Graph integration** | Scoped, curated Teamwork Graph reads (`read:graph:*`): an issue's linked goals, their status, and the owning teams, compiled into goal-alignment and ownership rules | `src/forge/atlassian-gateway.ts` (`probeTeamworkGraph`, `loadTeamworkGraph`), `TWG_QUERIES` in the same file, `src/core/compiler.ts`. **Live evidence is limited to reachability**: `forge logs` shows `twg echo -> ok`, and the panel prints "Teamwork Graph is reachable but reports no goal linked to PAY-2". No goal is linked to the seeded issue, so no goal-alignment rule has fired from live data yet. Goal-driven severity is proven from fixtures in `tests/core.compiler.test.ts`, not on the site. |
 
 Rules note: "The same Submission can win up to one Grand Prize and one Bonus Prize."
@@ -145,7 +145,13 @@ admin rights; if your site has no project at all it says so instead of failing h
 Expected toast (ours read `MFS` and `PAY`):
 
 > Seeded 3 ADR page(s) and 3 issue(s) in `<space>` / `<your project>` (the project of `KEY-1`).
+> Rules that name a prerequisite now point at the issues just created (3 page(s) updated).
 > Open `KEY-2` to see the compiled rules.
+
+That third line is not decoration. The ADR text is written before the issues exist, so a rule in it
+named a fixture key; the seed rewrites each such key to the issue it actually created. Without that,
+a rule could demand a ticket that exists only in our fixtures and no judge could ever close — which
+made PASS unreachable on a fresh site.
 
 ### 4. Read the compiled rules
 
@@ -195,12 +201,17 @@ Click **Try a compliant fix** in the same drawer, then **Verify**. Expected:
 > **PASS** · **0 breaches** · 10 rules
 
 That sample fills a diff plus the attestations, rollback plan and approvals the rules demand, and
-the preview names each one it filled so nothing is hidden: you can edit every field first. One
-thing sits outside any diff — a prerequisite issue — and when one is still open the preview says
-which issue and which status would close it, instead of promising a PASS the click cannot deliver.
+the preview names each one it filled so nothing is hidden: you can edit every field first.
 
-Two clicks, one FAIL and one PASS, from the same rule set: the gate says no when it should and yes
-when it should.
+One thing sits outside any diff: a prerequisite issue. When one is still open the preview says
+which issue, its **real** current status, and which status would close it — and it is an issue the
+seeder created, so you can act on it. Move that prerequisite to **Done** in Jira, reopen the panel,
+press **Try a compliant fix** and **Verify** again, and the same rule set returns PASS:
+
+> **PASS** · **0 breaches** · 10 rules
+
+Two clicks and one status change, one FAIL and one PASS, from the same rule set: the gate says no
+when it should and yes when it should.
 
 ### 6. Prove the verifier is not a rubber stamp
 
@@ -231,19 +242,17 @@ The byline under the page title reads **SpecFence Invariants** → click it → 
 The 5-vs-10 difference is the composition from several sources, and the line names each one so no
 rule is unaccounted for.
 
-### 8. Optional, and not yet exercised end to end: the agent path (Rovo / MCP)
+### 8. Optional: the agent path (Rovo / MCP)
 
-This is the surface the app is built for, and it is the one part of this walkthrough we have not
-been able to demonstrate returning a result. Read the status before you spend time on it.
+Rovo is verified live; the MCP client path is not. Read the status before you spend time on it.
 
 - **Rovo:** Rovo Chat → choose **SpecFence Gatekeeper** (that is the agent's name; it is also listed
-  as the *SpecFence* app) → *"What rules govern `<your key>` right now?"*. On `one-atlas-vfan` the
-  agent is listed and does call `get-decision-context`, but the call returned
-  `SERVICE_UNAVAILABLE` because a Rovo invocation carries `installContext` and no `cloudId`. That
-  assumption is removed in the deployed version: the tool now reads the site id from `cloudId`,
-  `siteId` or the `installContext` ARI, and answers from Jira and Confluence even when neither is
-  present. We have not re-run the conversation since, so treat it as expected-to-work, not verified.
-  If it errors, it will say which tool failed and why — please quote that in your notes.
+  as the *SpecFence* app) → *"What rules govern `<your key>` right now?"*. **This works.** On
+  `one-atlas-vfan` the agent was asked about `MOBL-57` and answered: *"Nothing governs MOBL-57 right
+  now. There are 0 active invariants. No Confluence ADR pages are linked to the issue, and the
+  Teamwork Graph reports no linked goals…"* — the honest state for an issue with no ADR, answered
+  from live Jira context. Ask it about a **seeded** issue to see a rule list instead; that specific
+  question has not been run yet, so we describe the zero-rule answer and not the populated one.
 - **MCP:** a site admin enables the app's tools under **Atlassian Administration → Apps → Sites →
   `<site>` → Connected apps** (off by default), then points a client at
   `https://mcp.atlassian.com/forge/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05` and calls
@@ -267,10 +276,10 @@ YouTube (public): `<VIDEO_URL>`. Script: `docs/DEMO.md`.
   them, SpecFence falls back to Confluence/Jira-derived rules and says so.
 - Teamwork Graph is reached live (`twg echo -> ok`), but no goal was linked to the test issue, so
   the goal-alignment rule has only been proven from fixtures, not from live goal data.
-- `rovo:mcp`, `rovo:skill` and `app.rovo` are Preview features. The Rovo agent is installed and
-  does call its tools, but its first live call hit a `cloudId` assumption that the deployed version
-  removes; the conversation has not been re-run, so the agent surface is expected-to-work rather
-  than demonstrated. No third-party MCP client has been pointed at the server.
+- `rovo:mcp`, `rovo:skill` and `app.rovo` are Preview features. Rovo Chat is verified live through
+  the app's own tools; the *rovo:skill* and *rovo:mcp* surfaces are declared and lint-clean but no
+  third-party MCP client has been pointed at the server, and Rovo has not yet been asked about an
+  issue that has rules.
 - The sample company, documents and the 18-scenario regression corpus are fictional. They show
   the mechanism; they don't measure real-world violation rates.
 - Not listed on Marketplace. Marketplace submission disables installation-link sharing.
@@ -290,7 +299,7 @@ and UX decisions, and every acceptance decision were the entrant's.
 The agents ran inside a coding harness with terminal access and committed under the entrant's own
 git identity, so `git log` shows a single author (`kketchup777-cpu`) for code the table above
 describes. No model was fine-tuned, and no training on customer data took place. Everything the agents produced is readable in this repository and is
-checked by the deterministic gates in `./eval.sh` (build, 191 tests, sabotage, controls, determinism,
+checked by the deterministic gates in `./eval.sh` (build, 205 tests, sabotage, controls, determinism,
 receipts, egress, licence allow-list).
 
 **The app itself calls no LLM.** Rules are compiled and evaluated in plain TypeScript inside Forge
@@ -303,14 +312,14 @@ shipped code; `scripts/check-no-egress.ts` fails the build if one appears. See `
 
 | # | Claim used above | Evidence | Status |
 | --- | --- | --- | --- |
-| 1 | 191 tests; 19 eval gates, one of which skips without `playwright-core` | `npm test`, `./eval.sh` on this commit. `eval.sh` prints a skip in yellow and counts it as skipped, not passed | ✅ |
+| 1 | 205 tests; 19 eval gates, one of which skips without `playwright-core` | `npm test`, `./eval.sh` on this commit. `eval.sh` prints a skip in yellow and counts it as skipped, not passed | ✅ |
 | 2 | Every injected violation caught, 0 false passes, 3/3 controls | `Run self-test` on live PAY-2: "17 of 17 caught · 0 false passes · 3/3 controls clean", plus a per-rule table | ✅ live |
 | 3 | Deterministic verdicts | `scripts/check-determinism.ts` | ✅ offline |
 | 4 | No external egress | `scripts/check-no-egress.ts`, manifest lint; Forge reports the app eligible for *Runs on Atlassian* | ✅ |
 | 5 | Panel shows this issue's rules and the latest submission | Live PAY-2: "SpecFence · PAY-2", "10 rules govern this issue", citations to ADR-AUTH-03 v1 and ADR-DATA-02 | ✅ live |
 | 6 | "Run self-test" runs on this issue's rule set with no submission | Live PAY-2 before any submission: 17/17, with the synthetic baseline disclosed | ✅ live |
 | 7 | "Load sample workspace" seeds from the panel | Live: "Seeded 3 ADR page(s) and 3 issue(s) in MFS / PAY", 3 remote links, 1 blocking link | ✅ live |
-| 8 | Rovo agent answers with rule ids | Live: the agent is listed and *does* invoke `get-decision-context`; the call failed on a missing `cloudId` (now fixed) and has not been re-run | ⏳ reached, not yet answered |
+| 8 | Rovo agent invokes the app's tools and answers from live context | Production v4.12.0 on `one-atlas-vfan`: *SpecFence Gatekeeper* answered "What rules govern MOBL-57 right now?" with "Nothing governs MOBL-57 right now. There are 0 active invariants…", no error, no seed proposal. Honest zero-rule answer on an ungoverned issue; a governed issue's rule list from Rovo is still unseen | ✅ live |
 | 9 | MCP tools work from a third-party client | Schemas match handlers offline; needs the Connected-apps toggle | ⏳ designed, needs an admin toggle |
 | 10 | Reads Teamwork Graph | Live: `twg echo -> ok`; no goal linked, so no goal rule has fired from live data | ⚠ reachable, goal data absent |
 | 11 | Confluence byline shows the page's rules | Live ADR-AUTH-03: "5 rules", "Governs: PAY-2", plus the source breakdown | ✅ live |

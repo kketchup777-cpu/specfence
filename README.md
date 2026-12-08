@@ -22,13 +22,13 @@ because the app requests the Teamwork Graph scopes. Judge-facing walkthrough:
 - **No remotes, no external fetch.** The manifest declares no `remotes` and no
   `permissions.external`, and `scripts/check-no-egress.ts` fails the build if either appears.
   `forge deploy` reports the version is *eligible for the Runs on Atlassian program*.
-- **Offline test harness.** 191 tests and 19 `eval.sh` gates, no network, Node 22.6+.
+- **Offline test harness.** 205 tests and 19 `eval.sh` gates, no network, Node 22.6+.
 
 ## Status (2026-12-08)
 
 | Part | State |
 | --- | --- |
-| Deterministic core (`src/core/`) | Done. 191 offline tests; `./eval.sh` 19 gates (one, the headless layout render, skips unless `playwright-core` is installed). |
+| Deterministic core (`src/core/`) | Done. 205 offline tests; `./eval.sh` 19 gates (one, the headless layout render, skips unless `playwright-core` is installed). |
 | Panel wired to a real backend | Done: `@forge/bridge` `invoke('getPanel')` + `view.getContext()`; no static payload. |
 | Fence Line UI + all panel states | Done, with `?state=` renders gated for horizontal overflow at 390/760px. |
 | Forge deployment | **Deployed to production**; installed on `specfence-dev` and `one-atlas-vfan` (Jira + Confluence each). The development environment was deliberately uninstalled, so a judge cannot land on a second, differently-versioned copy. |
@@ -37,10 +37,11 @@ because the app requests the Teamwork Graph scopes. Judge-facing walkthrough:
 | One-click seeding | **Verified** on specfence-dev: 3 ADR pages, 3 issues, 3 remote links, 1 blocking link. The button states what it will create before the click. |
 | Self-test ("prove the verifier works") | **Verified live on a fresh issue**: 17 of 17 caught, 0 false passes, 3/3 controls, with a per-rule table. Runs without any submitted change. |
 | Sample agent draft | **Verified live**: fills a real diff generated from this issue's rules, then Verify returns FAIL with 9 breaches from 3 sources. |
-| Compliant sample (the PASS path) | **Verified offline and built from live rules**: `Try a compliant fix` fills a diff plus the attestations, rollback plan and approvals the rules demand, and Verify returns PASS with 0 failures. Where a prerequisite issue is still open the preview says which one and what would close it, instead of promising a PASS the diff cannot deliver. |
+| Compliant sample (the PASS path) | **Verified offline and built from live rules**: `Try a compliant fix` fills a diff plus the attestations, rollback plan and approvals the rules demand, and Verify returns PASS with 0 failures. Where a prerequisite issue is still open the preview names it, its **real** Jira status, and what would close it. Seeding now rewrites a rule's fixture key to the issue it actually created, so closing that one prerequisite genuinely reaches PASS on a judge's site. |
 | Confluence byline | **Verified**: `ADR-AUTH-03` shows "5 rules" and "Governs: PAY-2". |
 | Teamwork Graph, live | **Reachable** (`twg echo -> ok`) and the panel says so; goal *data* still absent, so no goal rule has fired. |
-| Rovo agent/skill/MCP at runtime | Declared and lint-clean; **not demonstrated** (Rovo availability on the site unknown). |
+| Rovo agent, live | **Verified** on Production v4.12.0: *SpecFence Gatekeeper* in Rovo Chat answered "What rules govern MOBL-57 right now?" with the real compiled context — "Nothing governs MOBL-57 right now. There are 0 active invariants…" — no error, no write proposal. A governed issue's rule list from Rovo is still unseen. |
+| `rovo:skill` / `rovo:mcp` at runtime | Declared and lint-clean; **not demonstrated**. Tool schemas are tested offline; no third-party MCP client has been pointed at the server. |
 
 Every claim is tiered in **[`docs/CLAIMS.md`](docs/CLAIMS.md)** — verified locally, verified on the
 live site, or not demonstrated. Read that before quoting this file. Everything below describes
@@ -147,14 +148,14 @@ src/ui/                      Panel: no framework, no CDN, no external font
   demo-bridge.js             Loopback shim used only by the offline demo build
 src/lint/                    Manifest linter for documented Forge/Rovo limits
 fixtures/                    Sample site snapshot + 18-scenario regression corpus
-tests/                       191 tests, offline
+tests/                       205 tests, offline
 scripts/                     eval gates and the offline demo server
 ```
 
 ## Run it locally
 
 ```bash
-npm test            # 191 tests, no network
+npm test            # 205 tests, no network
 ./eval.sh           # 19 gates; exits non-zero on failure
 npm run scenarios   # 18 scenarios with pinned verdicts
 npm run build:ui    # bundle build/ui + build/byline (inline @forge/bridge)

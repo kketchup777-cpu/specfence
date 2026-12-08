@@ -84,6 +84,9 @@ export interface AtlassianGatewayDeps {
  * `read:graph:*` scopes or org-admin consent, and the compiler must be told that rather than
  * silently receiving an empty goal list.
  */
+/** A rule set names a handful of prerequisites; a cap keeps a pathological issue from fanning out. */
+const MAX_RELATED_ISSUES = 12;
+
 export const TWG_QUERIES = {
   echo: 'query { echo }',
   issueGoals: `
@@ -177,7 +180,28 @@ export class AtlassianGateway implements ContextGateway {
       };
     };
 
-    const links: JiraIssue['links'] = [];
+    const issue = await this.projectIssue(raw);
+    issue.adrPageIds = await this.loadRemotePageIds(issueKey);
+    return issue;
+  }
+
+  /** Maps the REST projection onto `JiraIssue`. Shared by the issue and prerequisite reads. */
+  private projectIssue(raw: {
+    key: string;
+    fields: {
+      summary: string;
+      status: { name: string; statusCategory?: { key?: string } };
+      labels: string[];
+      issuetype: { name: string };
+      project: { key: string };
+      issuelinks?: {
+        type: { name: string };
+        inwardIssue?: { key: string };
+        outwardIssue?: { key: string };
+      }[];
+    };
+  }): JiraIssue | Promise<JiraIssue> {
+    const links: { type: string; key: string }[] = [];
     for (const link of raw.fields.issuelinks ?? []) {
       // `Blocks` reads: this issue blocks <outward>. For a prerequisite we care about the
       // issues that must finish first, which Jira models as an inward link.
@@ -196,10 +220,42 @@ export class AtlassianGateway implements ContextGateway {
       // unusable outside an English, unmodified workflow.
       statusCategory: raw.fields.status.statusCategory?.key ?? null,
       projectKey: raw.fields.project.key,
-      adrPageIds: await this.loadRemotePageIds(issueKey),
+      adrPageIds: [],
       links,
       labels: raw.fields.labels ?? [],
     };
+  }
+
+  /**
+   * Reads the issues a rule points at, so a prerequisite's status is a fact rather than `unknown`.
+   *
+   * `loadSnapshot` used to project only the issue the panel was opened on. Every prerequisite then
+   * resolved to `undefined`, so `required-link` reported "Prerequisite PAY-3 is 'unknown'" and the
+   * panel promised a PASS the judge could never reach even after closing the ticket. These reads are
+   * best effort: an unreadable prerequisite (deleted, or outside the caller's permissions) stays
+   * absent, which the rule reports as `unknown` rather than pretending it is done.
+   */
+  private async loadRelatedIssues(issue: JiraIssue): Promise<JiraIssue[]> {
+    // The issue's own links are exactly the keys a derived `required-link` rule names, and an
+    // authored rule names a key the ADR text carries — that case is covered by the seeder. Start
+    // from the links Jira actually returned.
+    const wanted = new Set<string>();
+    for (const link of issue.links) wanted.add(link.key);
+    wanted.delete(issue.key);
+    if (wanted.size === 0) return [];
+
+    const loaded: JiraIssue[] = [];
+    for (const key of [...wanted].slice(0, MAX_RELATED_ISSUES)) {
+      try {
+        assertKey(key, 'loadRelatedIssues');
+        const target = route`/rest/api/3/issue/${key}?fields=summary,status,statusCategory,labels,issuetype,project`;
+        const raw = (await this.fetchJson(this.api.asUser(), 'jira', target)) as never;
+        loaded.push(await this.projectIssue(raw as Parameters<AtlassianGateway['projectIssue']>[0]));
+      } catch (error) {
+        console.log(`[specfence] prerequisite ${key} unreadable: ${(error as Error).message}`);
+      }
+    }
+    return loaded;
   }
 
   /** ADR links live in Jira remote links; the seeder writes them there. */
@@ -412,11 +468,14 @@ export class AtlassianGateway implements ContextGateway {
       });
     }
 
+    // The prerequisite issues the rules point at, so `required-link` can report a real status.
+    const related = await this.loadRelatedIssues(issue);
+
     return {
       site: { cloudId: this.config.cloudId, key: 'atlassian', name: 'Atlassian Cloud' },
       now: this.config.now,
       confluence: { spaceKey: this.config.spaceKey ?? '', pages },
-      jira: { issues: [issue] },
+      jira: { issues: [issue, ...related] },
       twg,
       loadNotes,
     };
