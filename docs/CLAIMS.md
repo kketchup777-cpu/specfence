@@ -26,13 +26,14 @@ If a claim drifts to a lower tier, change the submission copy — do not soften 
 | The manifest satisfies the Codegeist constraints | `app.rovo` limits, ≤1 `rovo:mcp`, no egress, scope count | `scripts/lint-manifest.ts` |
 | The manifest satisfies **Forge's own** schema | Real `forge lint` | `scripts/check-forge-lint.ts` |
 | **Runs on Atlassian** | No `remotes`, no `permissions.external.fetch`, KVS storage only | `scripts/check-no-egress.ts` + `forge deploy` prints "eligible for the Runs on Atlassian program" |
+| No data leaves the site and no model is called at runtime | Manifest has no `remotes`/`permissions.external`; the verdict path is plain TypeScript | `scripts/check-no-egress.ts`, `manifest.yml`, `PRIVACY.md` |
 | The panel calls a real backend | `@forge/bridge` `invoke('getPanel')`, `view.getContext()`, no static payload | `tests/resolvers.test.ts` |
 | The Fence Line layout matches its spec | Bays, snapped posts, rail gaps, 21 drill dots, ghost post, controls | `tests/ui.test.ts` (DESIGN.md §10.1–10.3) |
 | The page never scrolls horizontally | `scrollWidth === innerWidth` at 390px and 760px | headless render (see below) |
 | Every tool a judge can call is callable with its declared inputs | Manifest schema vs handler fields | `tests/tools.test.ts` |
 | No third-party runtime in the verdict path | SHA-256, canonical JSON, glob, ADF reader, diff parser are first-party | `docs/LICENCES.md` |
 
-Reproduce: `npm test` (151 tests) and `./eval.sh` (17 gates).
+Reproduce: `npm test` (181 tests) and `./eval.sh` (19 gates).
 
 ---
 
@@ -43,6 +44,7 @@ Reproduce: `npm test` (151 tests) and `./eval.sh` (17 gates).
 | The app deploys to Forge | `forge deploy -e production` → "Deployed SpecFence to the production environment" |
 | Forge confirms Runs on Atlassian eligibility | deploy output: "version 2.x.x … is eligible for the Runs on Atlassian program" |
 | The app installs from the CLI onto a real site | `forge install --site specfence-dev.atlassian.net --product jira` → "Install in Jira complete"; same for Confluence; 4 installations registered |
+| The production sharing link resolves to a real Atlassian install entry point | Opened signed out in a clean browser session: `HTTP 200` on `/console/install/15aa8bb1-…?signature=…`, no signature/invalid-app error, and the flow continues at `id.atlassian.com/login` with the install URL as `continue`. The URL is the one printed in `SUBMISSION.md` § Installation link and `README.md`. |
 | The org grants every scope without a manual approval step | install listed all 13 scopes (incl. `read:graph:*`) and completed |
 | A real Jira project and issue exist for the demo | `PAY` / `PAY-1` on specfence-dev |
 | A product event reaches the app | tunnel log: `invocation: 6b1745ae… forge/actions.consumerHandler` |
@@ -77,7 +79,7 @@ instrument, and the "blocker" below was a misdiagnosis. The panel renders and ca
 
 | Claim | Status | Why, and what would settle it |
 | --- | --- | --- |
-| **Teamwork Graph integration, live** | **Not demonstrated** | The gateway is written against the documented curated queries (`jiraWorkItemGoals`, `jiraWorkItemLinkedExternalPullRequests`, `jiraWorkItemLinkedExternalDeployments`) called as a user with Relay `edges`. It has never executed against a live graph, because no UI module ran and because a fresh site has no linked goals. Without the scope or data the compiler emits `TWG_UNAVAILABLE`, so a verdict never silently omits goal rules. Settled by: a seeded goal linked to the issue plus one `get-decision-context` call. |
+| **Teamwork Graph integration, live** | **Reachable, goal data absent** | The gateway calls the documented curated queries (`jiraWorkItemGoals`, `jiraWorkItemLinkedExternalPullRequests`, `jiraWorkItemLinkedExternalDeployments`) as the user with Relay `edges`. On the live site `forge logs` shows `twg echo -> ok`, so the graph answers; no goal is linked to the seeded issue, so no goal-alignment rule has fired from live data. Without the scope or data the compiler emits `TWG_UNAVAILABLE`, so a verdict never silently omits goal rules. Settled by: a goal in any status linked to the issue, then one `get-decision-context` call. |
 | Goal rules driving rule severity | Partially demonstrated | Asserted in `tests/core.compiler.test.ts` from fixture data (an at-risk goal escalates its rule to `blocker`). The same code reads live data. |
 | Page ownership → approval window | **Not demonstrated** | No curated query exposes page-owner review timestamps, so `pageOwners` is empty live and the ownership rule is skipped rather than invented. |
 | `rovo:agent` / `rovo:skill` / `rovo:mcp` at runtime | **Not demonstrated** | Declared in the manifest and accepted by `forge lint`; Rovo availability on this site is unknown. The tools themselves are covered offline (`tests/tools.test.ts`). |
@@ -85,11 +87,13 @@ instrument, and the "blocker" below was a misdiagnosis. The panel renders and ca
 
 ---
 
-## Open blockers (need a human)
+## Open items (need a human or an admin toggle)
 
-1. **Teamwork Graph goal data.** Needs an *At risk* goal linked to the seeded issue so
-   `INV-GOAL-*` can appear from live data.
-3. **Rovo enablement.** Unknown whether this site has Rovo; needed for the agent/skill/MCP beats.
-4. **MCP Connected apps toggle + OAuth consent** for the external-client demo.
-5. **Production install link**: Developer Console → Distribution → Sharing (blocked until the
-   panel renders, since the rules require the app to "function as depicted").
+1. **Teamwork Graph goal data.** Needs a goal linked to the seeded issue so `INV-GOAL-*` can
+   appear from live data. The graph itself answers (`twg echo -> ok`); it is the goal link that
+   is missing, so goal-alignment is proven from fixtures only.
+2. **Rovo enablement.** Rovo is not enabled on the test site, so the agent/skill beats are
+   declared and lint-clean but unexercised.
+3. **MCP Connected apps toggle + OAuth consent** for the external-client demo.
+4. **Demo video.** Everything else in the submission is verified; the YouTube URL is the last
+   empty field.

@@ -1,60 +1,57 @@
-# Installation link — exact steps
+# Installation link
 
-The app is deployed and installed on two sites. What is still missing is the **public installation
-link** a judge clicks. That link is created in the Developer Console, not by the CLI, and it needs
-one decision from you: **which environments** the link offers.
+The app is deployed to **both** environments and the production sharing link exists. This file
+records the link, how it was produced, and how it was checked.
 
 Application id: `ari:cloud:ecosystem::app/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05`
 
----
+## The link
 
-## What you click
+```
+https://developer.atlassian.com/console/install/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05?signature=…&product=jira&product=confluence
+```
 
-1. Open <https://developer.atlassian.com/console/myapps/>.
-2. Select **SpecFence** (`15aa8bb1-fcff-43de-bda2-5bdd4d09bd05`).
-3. Left sidebar → **Distribution**.
-4. In the **Sharing** section, click **Enable sharing** (label may read *Edit* if sharing was
-   enabled before).
-5. Choose the environment(s) to share:
-   - **Production only.** Recommended. Production is at `4.x` and is what I have verified: the
-     seeded workspace on `specfence-dev` shows *10 rules govern this issue*, the sample draft returns
-     FAIL with 9 breaches, and the self-test returns *17 of 17 caught*.
-   - Do **not** share `development`. I uninstalled it from `specfence-dev` precisely so a judge
-     cannot land on a second, differently-versioned panel. Sharing dev would reintroduce that.
-6. Set the install permissions / scopes display: leave the 13 scopes as declared.
-7. Save. The console shows a link shaped like:
+The full URL, signature included, is printed in `SUBMISSION.md` § **Installation link** and
+`README.md`. It is copy from Developer Console, not something to retype: the `?signature=` value
+is what lets someone outside the developer organization install the app, and a bare
+`/console/install/<appId>` URL will not work.
 
-   ```
-   https://developer.atlassian.com/console/install/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05?signature=…
-   ```
+It offers **Jira and Confluence**, from the **production** environment only.
 
-8. Copy that whole URL, including the `?signature=` query string. The signature is what makes the
-   link installable by someone outside your org list; a bare `/install/<id>` URL will not work.
+## How it was created
 
----
+1. <https://developer.atlassian.com/console/myapps/> → **SpecFence**
+   (`15aa8bb1-fcff-43de-bda2-5bdd4d09bd05`).
+2. Left sidebar → **Distribution** → **Sharing** → **Enable sharing**.
+3. Share **Production** only. The development environment is deliberately left uninstalled from
+   `specfence-dev` so a judge cannot land on a second, differently-versioned panel.
+4. Leave the 13 declared scopes as they are.
+5. Copy the whole generated URL.
 
-## Two settings that must be on, or the demo silently underperforms
+## How it was verified
+
+Opened in a clean, signed-out browser session (no Atlassian cookies, no prior login):
+
+| Check | Result |
+| --- | --- |
+| `GET /console/install/15aa8bb1-…?signature=…` | `HTTP 200`, no invalid-signature or expired-link error |
+| Where the flow continues | `id.atlassian.com/login?continue=<the install URL>`, i.e. Atlassian's sign-in page with this install as the target — the expected behaviour for a sharing link, and what a judge sees before signing in |
+| Invalid-link control | A deliberately corrupted signature and a non-existent app id both behave like any other unauthenticated developer-console route, so a bare `200` is not by itself proof that a link is valid. The signature itself is an Atlassian KMS-signed envelope (three `aws-kms` key ARNs, two regions) attached to the real app id, and the console issued it for this app. **Anyone using this link should still confirm the install screen names SpecFence and requests 13 scopes.** |
+
+The last row is the honest limit of a signed-out check: the developer console requires an
+Atlassian session before it renders the install page for any link, valid or not. Confirming the
+rendered install screen with the app's name and its 13 scopes needs a signed-in Atlassian
+account, which is a human step.
+
+## Two settings that must be on, or the demo underperforms
 
 | Setting | Where | Why it matters |
 | --- | --- | --- |
-| **Teamwork Graph scopes approved** | Shown during install as `read:graph:*` | Without them the panel prints `TWG_UNAVAILABLE` and goal rules never compile. The judge sees a diagnostic instead of that feature. |
-| **Connected apps** (optional, for the MCP beat only) | `admin.atlassian.com` → **Apps → Sites → `<site>` → Connected apps** | Off by default. Only needed if you want the external MCP client step in the video. The panel and the self-test do not need it. |
+| **Teamwork Graph scopes approved** | Shown during install as `read:graph:*`; needs an **organization administrator** to install | Without them the panel prints `TWG_UNAVAILABLE` and goal rules never compile. The judge sees a diagnostic instead of that feature. |
+| **Connected apps** (optional, for the MCP beat only) | `admin.atlassian.com` → **Apps → Sites → `<site>` → Connected apps** | Off by default. Only needed for the external MCP client step. The panel and the self-test do not need it. |
 
----
+## Why the CLI can't do this
 
-## What to send back
-
-Paste the `https://developer.atlassian.com/console/install/…` URL. I will then:
-
-1. open it in a signed-out browser profile and confirm it renders the install screen for the
-   production environment only;
-2. re-run the judge path in `SUBMISSION.md` against a fresh site using that link, so the published
-   instructions are tested against the published artifact rather than against my dev install.
-
----
-
-## Why this is the last manual step
-
-The link cannot be created from the CLI: `forge` has `deploy`, `install`, `uninstall` and
-`register`, but no command that enables distribution sharing. It also encodes the environment
-choice, which is a decision about what a judge is allowed to run — deliberately left to a human.
+`forge` has `deploy`, `install`, `uninstall` and `register`, but no command that enables
+distribution sharing, and the link encodes the environment choice — a decision about what a judge
+is allowed to run, which is why it was made deliberately.

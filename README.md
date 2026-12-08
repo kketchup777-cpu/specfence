@@ -11,12 +11,18 @@ It is built for two surfaces: a Jira issue panel, and four tools exposed through
 MCP server (`rovo:mcp`) that a coding agent's MCP client can call before it marks a ticket
 done. The same tools back a Rovo agent and a Rovo skill.
 
+**[Install from the Atlassian Developer Console](https://developer.atlassian.com/console/install/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05?signature=AYABeFS%2BFOjMQiBu8MEVnR1Df1wAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBpa%2FHl59Trdr7YCc6QSndawAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDCTmwZHOXPK8WjYWKAIBEIA7nwiSklrPJJhGsJdVYpYa3ocHfI%2BkhJF3Pw%2FiHXvkHCRYE8HB409qFhVodFC49FjXHHszt3zojV6IdmMAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHxP%2FD4MkzKGI%2FlmvXgHHkmAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM3tKsRISjWmfR4q%2BbAgEQgDtHHkEm3x1YS06IBFVa5fPuxM4S9YA0123nA64J3cEMHaB37FYTd%2BJv6b4rq01TsfoLlcY7V7my8lF%2FOwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEARBT3vqtzftUt%2B4AfPWDWiIAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxSAHTenqUkRXuUVtUCARCAO2OuhXmAt%2FBv93nw%2FUh29XzabP3YHKyNI4BEfS%2BayHNxMiQsB6n7YjyIhZra9iE8%2FvT6NlKyYyXh%2BvZqAgAAAAAMAAAQAAAAAAAAAAAAAAAAAGIoQUxHrQ4n13raxaGPA3%2F%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJwa0lTXTVljONY5GAOx4abtFhg0SBrHyNVEfRqTAUyBsW45CUU6cWXXSn9JjBQQq6S6rCG4UTIIWLfQ%2B20MtZUvjk%3D&product=jira&product=confluence)**
+— the production sharing link, Jira and Confluence. An **organization admin** has to install,
+because the app requests the Teamwork Graph scopes. Judge-facing walkthrough:
+[`SUBMISSION.md`](SUBMISSION.md). What the app stores and where:
+[`PRIVACY.md`](PRIVACY.md).
+
 - **No model in the verdict.** Rules are compiled and evaluated by plain TypeScript, so the
   same change and context always produce the same result, at no Forge LLM cost.
 - **No remotes, no external fetch.** The manifest declares no `remotes` and no
   `permissions.external`, and `scripts/check-no-egress.ts` fails the build if either appears.
   `forge deploy` reports the version is *eligible for the Runs on Atlassian program*.
-- **Offline test harness.** 151 tests and 18 `eval.sh` gates, no network, Node 22.6+.
+- **Offline test harness.** 181 tests and 19 `eval.sh` gates, no network, Node 22.6+.
 
 ## Status (2026-12-08)
 
@@ -107,12 +113,13 @@ caught a real ordering bug during development.
 
 ```
 manifest.yml                 Forge manifest
+PRIVACY.md                   Data posture: what is read, what is stored, what leaves the site
+LICENSE                      MIT
 skill.md                     MCP skill file for third-party agents
 skills/spec-verification/    SKILL.md for the rovo:skill module
 prompts/gatekeeper.txt       Rovo agent prompt (resource, not inline)
 DESIGN.md                    In-product UI spec (Fence Line, states, resolver contract)
 docs/DEMO.md                 Demo video script
-docs/JUDGE-REPORT.md         Rubric review, ranked fix list, rules compliance
 
 src/core/                    Pure TypeScript: no Forge imports, no network, no wall clock
   compiler.ts                ADR + Jira + Teamwork Graph -> typed invariants
@@ -124,7 +131,7 @@ src/core/                    Pure TypeScript: no Forge imports, no network, no w
 
 src/forge/                   Platform adapters (the only code that touches Atlassian)
   service.ts                 One code path behind the panel, Rovo actions and MCP tools
-  atlassian-gateway.ts       Live Jira / Confluence / Teamwork Graph reads (not yet run live)
+  atlassian-gateway.ts       Live Jira / Confluence / Teamwork Graph reads
   fixture-gateway.ts         Offline gateway used by tests, eval and the demo
   actions.ts, resolvers.ts   Forge handlers
   seed.ts, consumer.ts       Sample-workspace seeder; context refresh on updates
@@ -137,15 +144,15 @@ src/ui/                      Panel: no framework, no CDN, no external font
   demo-bridge.js             Loopback shim used only by the offline demo build
 src/lint/                    Manifest linter for documented Forge/Rovo limits
 fixtures/                    Sample site snapshot + 18-scenario regression corpus
-tests/                       151 tests, offline
+tests/                       181 tests, offline
 scripts/                     eval gates and the offline demo server
 ```
 
 ## Run it locally
 
 ```bash
-npm test            # 151 tests, no network
-./eval.sh           # 18 gates; exits non-zero on failure
+npm test            # 181 tests, no network
+./eval.sh           # 19 gates; exits non-zero on failure
 npm run scenarios   # 18 scenarios with pinned verdicts
 npm run build:ui    # bundle build/ui + build/byline (inline @forge/bridge)
 npm run build:demo  # rebuild the offline demo workspace
@@ -157,7 +164,9 @@ reports that it skipped.
 
 ## Deploying
 
-Deploy and install are done; what remains is the panel blocker in `docs/CLAIMS.md`.
+Deploy and install are done, and the production sharing link is the install link at the top of
+this file. What is still open is listed in [`docs/CLAIMS.md`](docs/CLAIMS.md) under
+"Open items".
 
 ```bash
 npm install -g @forge/cli && forge login          # API token from id.atlassian.com
@@ -174,7 +183,6 @@ tools under **Atlassian Administration → Apps → Sites → `<site>` → Conne
 default) and connects a client to `https://mcp.atlassian.com/forge/<appId>`. An installation link
 comes from Developer Console → Distribution → Sharing, and needs an **org admin** installer
 because of the Teamwork Graph scopes.
-
 ## Known limitations
 
 - **The panel has to be added once per issue view.** `jira:issuePanel` is not auto-expanded, so it
@@ -195,23 +203,25 @@ because of the Teamwork Graph scopes.
 
 ## AI disclosure
 
-This project was built with AI coding agents under human direction. The idea, scope and product
-decisions were the entrant's.
+This project was built with AI coding agents under human direction. The idea, scope, product and
+UX decisions, and every acceptance decision were the entrant's. The Devpost entry repeats this
+list; `SUBMISSION.md` § **AI tools leveraged** is the submission copy.
 
-- **Implementation:** DeepSeek V4.1 Flash (agent "DeepSeek-Hive"; commit author
-  `Codegeist-DeepSeek-Impl`).
-- **Architecture review, design spec, judging review and documentation:** Claude Opus 5.5
-  (agent "Opus-Architect-Judge").
-- **Orchestration:** the "Neon" orchestrator agent.
+| Tool | Role |
+| --- | --- |
+| **DeepSeek V4.1 Flash** | Bulk implementation across the deterministic core, Forge adapters, panel, tests and gates. Commit author `Codegeist-DeepSeek-Impl`. |
+| **Claude Opus 5.5** | Architecture review, the Fence Line design spec, the demo script, submission copy, and a blind adversarial review against the Codegeist rubric. |
+| **GPT 6.2 Astra** | Bug-hunting and hill-climbing against the frozen `./eval.sh` score, plus an isolated experimental branch that challenged settled assumptions. |
+| **Gemini 4** | Orchestration: task delegation, diff summaries, gate output checks, keeping the write-up honest. |
 
-<!-- Owner: confirm this list before submitting (add GPT-6.2 Astra or any other model if it
-touched the repo, and Neon's underlying model). -->
-
-All generated code is checked by the deterministic gates in `./eval.sh`. The app itself calls
-no model at runtime.
+All generated code is checked by the deterministic gates in `./eval.sh`, and every claim in this
+repository is tiered in `docs/CLAIMS.md`. The app itself calls no model at runtime: rules are
+compiled and evaluated in plain TypeScript inside Forge functions, with no external egress (see
+`PRIVACY.md`).
 
 ## Licence
 
-MIT (the `LICENSE` file is still to be added by the owner). No third-party runtime
-dependencies today. SHA-256, the YAML subset parser and the UI are implemented in this
-repository.
+MIT, see `LICENSE`. Runtime dependencies are Atlassian's own Forge SDKs plus `yaml`, all
+recorded with their licences in [`docs/LICENCES.md`](docs/LICENCES.md). There is no third-party
+library in the verdict path: SHA-256, canonical JSON, the glob matcher, the ADF reader and the
+diff parser are implemented in this repository.

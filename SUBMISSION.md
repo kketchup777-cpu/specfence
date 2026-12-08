@@ -1,9 +1,11 @@
 # Submission copy: Codegeist 2026
 
 Paste-ready text for the Devpost form. **Before pasting, work through the claims ledger at
-the bottom.** Any line marked ⏳ describes behaviour that has not yet been seen on a live site.
+the bottom.** An entry marked ⏳ is designed and coded but not yet demonstrated on a live site.
 Either verify it and tick it, or delete the sentence. The rules require the app to "function
 as depicted in the video and/or expressed in the text description".
+
+Only one placeholder is left in this file: `<VIDEO_URL>`.
 
 ---
 
@@ -61,9 +63,9 @@ permissions. Verification runs in Forge functions with no LLM call.
 
 | Track | Qualifying modules | Evidence |
 | --- | --- | --- |
-| **Best app with Atlassian MCP** | `rovo:mcp` exposing 4 tools, plus an open-source `skill.md` for third-party MCP clients | `manifest.yml`, `skill.md` |
-| **Best Agents (Rovo)** | `rovo:agent` + reusable `rovo:skill` + `action` modules | `manifest.yml`, `skills/spec-verification/SKILL.md`, `prompts/gatekeeper.txt` |
-| **Best apps with Teamwork Graph integration** ⏳ | Goal status drives rule severity; team review cadence sets the approval window | `src/core/compiler.ts`, `src/forge/atlassian-gateway.ts`. **Select only after JUDGE-REPORT R5 is verified on a site.** The current call shape doesn't match the API. |
+| **Best app with Atlassian MCP** | `rovo:mcp` exposing 4 tools, plus an open-source `skill.md` for third-party MCP clients | `manifest.yml`, `skill.md`. The tool schemas are the ones the handlers read (`tests/tools.test.ts`); calling them over a real MCP client still needs the site admin's **Connected apps** toggle, so it is listed as unexercised below. |
+| **Best Agents (Rovo)** | `rovo:agent` + reusable `rovo:skill` + the 5 `action` modules those tools are built on | `manifest.yml`, `skills/spec-verification/SKILL.md`, `prompts/gatekeeper.txt`. The same service code path is exercised live through the panel; the Rovo surface itself was not run because Rovo is not enabled on the test site. |
+| **Best apps with Teamwork Graph integration** | Scoped, curated Teamwork Graph reads (`read:graph:*`): an issue's linked goals, their status, and the owning teams, compiled into goal-alignment and ownership rules | `src/forge/atlassian-gateway.ts` (`probeTeamworkGraph`, `loadTeamworkGraph`), `TWG_QUERIES` in the same file, `src/core/compiler.ts`. **Live evidence is limited to reachability**: `forge logs` shows `twg echo -> ok`, and the panel prints "Teamwork Graph is reachable but reports no goal linked to PAY-2". No goal is linked to the seeded issue, so no goal-alignment rule has fired from live data yet. Goal-driven severity is proven from fixtures in `tests/core.compiler.test.ts`, not on the site. |
 
 Rules note: "The same Submission can win up to one Grand Prize and one Bonus Prize."
 
@@ -78,9 +80,17 @@ No third-party runtime libraries; the zero-dependency gate in `./eval.sh` enforc
 
 ## Installation link
 
-Created in the Developer Console: **Distribution → Sharing**. See `docs/INSTALL.md` for the exact
-steps and the two settings that must be on. The application id is
-`ari:cloud:ecosystem::app/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05`.
+<https://developer.atlassian.com/console/install/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05?signature=AYABeFS%2BFOjMQiBu8MEVnR1Df1wAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBpa%2FHl59Trdr7YCc6QSndawAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDCTmwZHOXPK8WjYWKAIBEIA7nwiSklrPJJhGsJdVYpYa3ocHfI%2BkhJF3Pw%2FiHXvkHCRYE8HB409qFhVodFC49FjXHHszt3zojV6IdmMAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHxP%2FD4MkzKGI%2FlmvXgHHkmAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM3tKsRISjWmfR4q%2BbAgEQgDtHHkEm3x1YS06IBFVa5fPuxM4S9YA0123nA64J3cEMHaB37FYTd%2BJv6b4rq01TsfoLlcY7V7my8lF%2FOwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEARBT3vqtzftUt%2B4AfPWDWiIAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxSAHTenqUkRXuUVtUCARCAO2OuhXmAt%2FBv93nw%2FUh29XzabP3YHKyNI4BEfS%2BayHNxMiQsB6n7YjyIhZra9iE8%2FvT6NlKyYyXh%2BvZqAgAAAAAMAAAQAAAAAAAAAAAAAAAAAGIoQUxHrQ4n13raxaGPA3%2F%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJwa0lTXTVljONY5GAOx4abtFhg0SBrHyNVEfRqTAUyBsW45CUU6cWXXSn9JjBQQq6S6rCG4UTIIWLfQ%2B20MtZUvjk%3D&product=jira&product=confluence>
+
+That is the production-environment sharing link from Developer Console → **Distribution →
+Sharing**; it offers Jira and Confluence and nothing else. The application id is
+`ari:cloud:ecosystem::app/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05`. Because the app requests
+`read:graph:*`, install needs an **organization administrator**.
+
+Copy the whole URL, `?signature=…` included: the signature is what lets someone outside the
+developer organization install it. Loading the link while signed out lands on Atlassian's
+sign-in page with the install URL as the continue target, which is the expected behaviour for a
+sharing link. `docs/INSTALL.md` records the exact console steps.
 
 ## Testing instructions for judges
 
@@ -170,8 +180,8 @@ its own rule set, and three legitimate control changes still pass.
 
 ### 7. Check the Confluence side
 
-Open the ADR page linked from the issue (Jira → the web link under *첨부 파일* / Attachments). The
-byline under the title reads **SpecFence Invariants** → click it → **Show rules**:
+Open the ADR page linked from the issue (Jira → **Attachments / Web links** → the Confluence page).
+The byline under the title reads **SpecFence Invariants** → click it → **Show rules**:
 
 > **SpecFence · 5 rules**
 > This page defines 5 rules; PAY-2 is governed by 10 rules from 3 sources. The rest come from
@@ -196,16 +206,41 @@ work. A brand-new site with no Confluence space gets the empty state, which is t
 
 ## Video
 
-YouTube (public): ⏳ `<link>`. Script: `docs/DEMO.md`.
+YouTube (public): `<VIDEO_URL>`. Script: `docs/DEMO.md`.
 
 ## Honest limitations (include these in the description)
 
 - Teamwork Graph reads need org-admin-approved scopes and run as the current user. Without
   them, SpecFence falls back to Confluence/Jira-derived rules and says so.
-- `rovo:mcp`, `rovo:skill` and `app.rovo` are Preview features.
+- Teamwork Graph is reached live (`twg echo -> ok`), but no goal was linked to the test issue, so
+  the goal-alignment rule has only been proven from fixtures, not from live goal data.
+- `rovo:mcp`, `rovo:skill` and `app.rovo` are Preview features, and the Rovo and MCP surfaces were
+  not exercised on the test site (Rovo availability and the Connected-apps toggle are admin
+  actions outside the entrant's control).
 - The sample company, documents and the 18-scenario regression corpus are fictional. They show
   the mechanism; they don't measure real-world violation rates.
 - Not listed on Marketplace. Marketplace submission disables installation-link sharing.
+
+## AI tools leveraged
+
+SpecFence was built with AI coding agents under human direction. The idea, the scope, the product
+and UX decisions, and every acceptance decision were the entrant's.
+
+| Tool | What it did |
+| --- | --- |
+| **Claude** (Opus 5.5) | Architecture review, the Fence Line design spec (`DESIGN.md`), the demo script, the submission copy, and a blind adversarial review against the Codegeist rubric. |
+| **GPT** (6.2 Astra, two configurations) | Bug-hunting and hill-climbing against the frozen `./eval.sh` score, plus an isolated experimental branch used to challenge assumptions the main line had settled on. |
+| **DeepSeek** (V4.1 Flash) | Bulk implementation: the deterministic core, the Forge adapters, the panel, the test suite and the eval gates. Commit author `Codegeist-DeepSeek-Impl`. |
+| **Gemini** (4, orchestrator) | Orchestration and review scheduling: delegating work, summarising diffs, checking gate output, keeping the write-up honest. |
+
+The agents ran inside a coding harness with terminal access; no model was fine-tuned, and no training
+on customer data took place. Everything the agents produced is readable in this repository and is
+checked by the deterministic gates in `./eval.sh` (build, 181 tests, sabotage, controls, determinism,
+receipts, egress, licence allow-list).
+
+**The app itself calls no LLM.** Rules are compiled and evaluated in plain TypeScript inside Forge
+functions. There is no model provider, no API key, and no external egress in `manifest.yml` or in the
+shipped code; `scripts/check-no-egress.ts` fails the build if one appears. See `PRIVACY.md`.
 
 ---
 
@@ -220,11 +255,11 @@ YouTube (public): ⏳ `<link>`. Script: `docs/DEMO.md`.
 | 5 | Panel shows this issue's rules and the latest submission | Live PAY-2: "SpecFence · PAY-2", "10 rules govern this issue", citations to ADR-AUTH-03 v1 and ADR-DATA-02 | ✅ live |
 | 6 | "Run self-test" runs on this issue's rule set with no submission | Live PAY-2 before any submission: 17/17, with the synthetic baseline disclosed | ✅ live |
 | 7 | "Load sample workspace" seeds from the panel | Live: "Seeded 3 ADR page(s) and 3 issue(s) in MFS / PAY", 3 remote links, 1 blocking link | ✅ live |
-| 8 | Rovo agent answers with rule ids | Not run | ⏳ needs Rovo on the site |
-| 9 | MCP tools work from a third-party client | Schemas match handlers offline; needs the Connected-apps toggle | ⏳ admin |
+| 8 | Rovo agent answers with rule ids | Not run | ⏳ designed, Rovo not enabled on the test site |
+| 9 | MCP tools work from a third-party client | Schemas match handlers offline; needs the Connected-apps toggle | ⏳ designed, needs an admin toggle |
 | 10 | Reads Teamwork Graph | Live: `twg echo -> ok`; no goal linked, so no goal rule has fired from live data | ⚠ reachable, goal data absent |
 | 11 | Confluence byline shows the page's rules | Live ADR-AUTH-03: "5 rules", "Governs: PAY-2", plus the source breakdown | ✅ live |
 | 12 | Works at phone width | `scripts/render-states.mjs`: no horizontal overflow at 262 / 390 / 760 px | ✅ |
-| 13 | Installation link | Steps in `docs/INSTALL.md` | ⏳ user action |
+| 13 | Installation link | Production sharing link, opened signed out in a clean browser session: `HTTP 200` on `/console/install/<appId>?signature=…`, then Atlassian's sign-in page with the install URL as the continue target, no signature error. The full URL is printed in **Installation link** above. | ✅ verified |
 | 14 | The panel and the byline agree on rule counts | Test asserts the byline total equals the panel total; live: both reported 10 | ✅ |
 | 15 | The reported `GATEWAY_FAILED` is gone | `MOBL-57` on the Forge demo site and `PAY-1`/`PAY-2` on specfence-dev all render | ✅ live |
