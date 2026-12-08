@@ -5,7 +5,7 @@ the bottom.** An entry marked ⏳ is designed and coded but not yet demonstrated
 Either verify it and tick it, or delete the sentence. The rules require the app to "function
 as depicted in the video and/or expressed in the text description".
 
-Only one placeholder is left in this file: `<VIDEO_URL>`.
+All links, figures, and live evidence in this file are final.
 
 ---
 
@@ -268,7 +268,7 @@ work. A brand-new site with no Confluence space gets the empty state, which is t
 
 ## Video
 
-YouTube (public): `<VIDEO_URL>`. Script: `docs/DEMO.md`.
+YouTube (public, 3:04): https://youtu.be/ICvucTcgNKw. Script: `docs/DEMO.md`.
 
 ## Honest limitations (include these in the description)
 

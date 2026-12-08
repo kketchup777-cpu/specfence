@@ -1,5 +1,7 @@
 # SpecFence
 
+**[Watch the 3:04 demo video →](https://youtu.be/ICvucTcgNKw)**
+
 **Checks agent-written code against the decisions your team already wrote down.**
 
 SpecFence is an Atlassian Forge app for Jira and Confluence. It compiles the architecture
