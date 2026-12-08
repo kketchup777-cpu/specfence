@@ -35,6 +35,29 @@ function statusLine(data) {
   return null;
 }
 
+/**
+ * Explains the difference between the rules this page defines and the rules the issue is held to.
+ *
+ * Without this, "5 rules" on the ADR and "10 rules govern this issue" in the panel read as a
+ * contradiction rather than as a composition from several sources.
+ */
+function summaryLine(data) {
+  const summary = data.summary;
+  if (!summary || !summary.governedIssue) return null;
+
+  const parts = [
+    `This page defines ${summary.authoredOnPage} rule${summary.authoredOnPage === 1 ? '' : 's'};`,
+    `${summary.governedIssue} is governed by ${summary.governedOnIssue} rule${summary.governedOnIssue === 1 ? '' : 's'} from ${summary.sourceCount} source${summary.sourceCount === 1 ? '' : 's'}`,
+  ];
+
+  const others = (summary.otherSources ?? []).map(
+    (source) => `${source.title ?? source.id} (${(source.invariantIds ?? []).join(', ')})`,
+  );
+  const tail = others.length > 0 ? `. The rest come from ${others.join(' and ')}` : '';
+
+  return el('p', { class: 'sf-empty-note sf-byline-summary', text: `${parts.join(' ')}${tail}.` });
+}
+
 function render(data) {
   root.textContent = '';
 
@@ -58,6 +81,8 @@ function render(data) {
           ),
         )
       : statusLine(data),
+    // One line explaining why this page says 5 and the issue says 10, so neither number looks wrong.
+    summaryLine(data),
     data.governs?.length
       ? el('p', { class: 'sf-empty-note', text: `Governs: ${data.governs.join(', ')}` })
       : null,

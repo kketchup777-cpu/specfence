@@ -42,6 +42,14 @@ export interface PanelInput {
   canSeed: boolean;
   hasSample: boolean;
   contextDiagnostics?: unknown[];
+  /** What the seeder will create, so the button can say so before it is pressed. */
+  seedPlan?: {
+    spaceKey: string | null;
+    projectKey: string;
+    pages: number;
+    issues: number;
+    links: number;
+  } | null;
 }
 
 export interface PanelPayload {
@@ -66,6 +74,14 @@ export interface PanelPayload {
   canSeed: boolean;
   hasSample: boolean;
   contextDiagnostics: unknown[];
+  /** What the seeder will create, so the button can say so before it is pressed. */
+  seedPlan: {
+    spaceKey: string | null;
+    projectKey: string;
+    pages: number;
+    issues: number;
+    links: number;
+  } | null;
   report: unknown;
 }
 
@@ -138,6 +154,7 @@ export function panelFor(input: PanelInput): PanelPayload {
     },
     canSeed: Boolean(input.canSeed),
     hasSample: Boolean(input.hasSample),
+    seedPlan: input.seedPlan ?? null,
     contextDiagnostics: input.contextDiagnostics ?? [],
     // `report` is duplicated at the top level because the fence renderer reads it directly.
     report: selected?.report ?? null,
@@ -176,6 +193,8 @@ export function emptyPanel(
      * link cannot run a CLI action.
      */
     canSeed?: boolean;
+    /** What the seeder will create, in the reader's words, before they press the button. */
+    seedPlan?: PanelPayload['seedPlan'];
   } = {},
 ) {
   return {
@@ -191,6 +210,7 @@ export function emptyPanel(
     selected: null,
     chain: { length: 0, intact: true, brokenAt: null },
     canSeed: Boolean(extras.canSeed),
+    seedPlan: extras.seedPlan ?? null,
     hasSample: false,
     contextDiagnostics: [],
     report: null,

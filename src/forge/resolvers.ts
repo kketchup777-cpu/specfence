@@ -31,6 +31,8 @@ import { createGateway } from './runtime';
 import { SpecFenceService, attestationsRequired } from './service';
 import { emptyPanel, panelFor, type PanelPayload } from './panel';
 import { seedSampleWorkspace } from './onboarding';
+import { buildSeedPlan } from './seed';
+import { demoSnapshot } from '../../fixtures/snapshot';
 import type { FullStore } from './receipt-store';
 import { FixtureGateway } from './fixture-gateway';
 import { MemoryStore } from './receipt-store';
@@ -152,6 +154,7 @@ async function getPanel(
       issueKey,
       mode,
       canSeed: mode === 'live',
+      seedPlan: mode === 'live' ? describeSeedPlan(issueKey) : null,
     });
   }
 
@@ -183,6 +186,9 @@ async function getPanel(
     selectedReceiptId: payload.receiptId ?? null,
     brokenAt: service.store.findBroken(issueKey, receipts),
     canSeed: compiled.invariants.length === 0,
+    // Same reason as the ISSUE_NOT_FOUND branch: a site where nothing governs the issue is exactly
+    // where the seeder is offered, so it must say what it will write before the click.
+    seedPlan: compiled.invariants.length === 0 && mode === 'live' ? describeSeedPlan(issueKey) : null,
     hasSample: true,
     // `compileContext` already folds `snapshot.loadNotes` into `compiled.diagnostics`, so adding
     // them again printed the Teamwork Graph line twice. De-duplicate on the message, which is what
@@ -241,6 +247,34 @@ async function verifyDiff(
   } catch (error) {
     return { ok: false, error: 'VERIFY_FAILED', message: (error as Error).message };
   }
+}
+
+/**
+ * Exactly what pressing "Load sample workspace" will create.
+ *
+ * Derived from the same `buildSeedPlan` the seeder executes, so the description cannot drift from
+ * the act. It names the space and project, because those are the two namespaces the seeder writes
+ * into and the reader deserves to see them before, not after.
+ */
+function describeSeedPlan(issueKey: string): {
+  spaceKey: string | null;
+  projectKey: string;
+  pages: number;
+  issues: number;
+  links: number;
+} {
+  const plan = buildSeedPlan(demoSnapshot);
+  void issueKey;
+  return {
+    // `null`, not the fixture's 'PAY': the seeder prefers a space named DEMO, then takes whichever
+    // space the site has. Claiming a specific key here would be a guess printed as a fact — the
+    // first version of this line said "Confluence space PAY" on a site whose space is MFS.
+    spaceKey: null,
+    projectKey: plan.issues.find((i) => i.key.startsWith('PAY-'))?.key.split('-')[0] ?? 'PAY',
+    pages: plan.pages.length,
+    issues: plan.issues.length,
+    links: plan.issues.reduce((total, issue) => total + issue.remoteLinks.length + issue.links.length, 0),
+  };
 }
 
 /** Collapses diagnostics that would render as the same sentence. */
@@ -437,6 +471,25 @@ async function getPageRules(
   const authored = compiled ? compiled.all.filter((inv) => inv.source.id === pageId) : [];
   const diagnostics = compiled ? compiled.diagnostics.filter((d) => d.where.includes(pageId)) : [];
 
+  // A judge reading "5 rules" on a page and "10 rules" on the issue will assume one of them is
+  // wrong. Both are right: this page authors 5, and the issue is governed by 10 compiled from
+  // several sources. Say so, and name the other sources.
+  const governedTotal = compiled?.invariants.length ?? 0;
+  // Name the other pages and the rules each contributes. A reader who expected a specific rule id
+  // (INV-CHECK-02, say) can then see it belongs to a different ADR rather than assume it is missing.
+  const bySource = new Map<string, { id: string; title: string; invariantIds: string[] }>();
+  for (const inv of compiled?.invariants ?? []) {
+    if (inv.source.id === pageId) continue;
+    const entry = bySource.get(inv.source.id) ?? {
+      id: inv.source.id,
+      title: inv.source.title,
+      invariantIds: [],
+    };
+    entry.invariantIds.push(inv.id);
+    bySource.set(inv.source.id, entry);
+  }
+  const otherSources = [...bySource.values()];
+
   return {
     ok: true,
     mode,
@@ -445,6 +498,14 @@ async function getPageRules(
     version: page.version,
     invariants: authored,
     governs: governing.map((issue) => issue.key),
+    // Totals the byline needs to explain the 5-vs-10 difference in one line.
+    summary: {
+      authoredOnPage: authored.length,
+      governedOnIssue: governedTotal,
+      sourceCount: otherSources.length + (authored.length > 0 ? 1 : 0),
+      governedIssue: governing[0]?.key ?? null,
+      otherSources,
+    },
     diagnostics,
     state: authored.length > 0 ? 'rules' : 'no-context',
   };

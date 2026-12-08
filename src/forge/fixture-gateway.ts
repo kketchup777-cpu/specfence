@@ -66,8 +66,12 @@ export class FixtureGateway implements ContextGateway {
   }
 
   async loadPageSnapshot(pageId: string): Promise<SiteSnapshot> {
-    const pages = this.data.confluence.pages.filter((p) => p.id === pageId);
     const issues = this.data.jira.issues.filter((i) => i.adrPageIds.includes(pageId));
+    // Every ADR an issue cites, not just the requested page: rules come from all of them, so the
+    // byline's total must be computed from the same context the panel uses.
+    const needed = new Set<string>([pageId]);
+    for (const issue of issues) for (const id of issue.adrPageIds) needed.add(id);
+    const pages = this.data.confluence.pages.filter((p) => needed.has(p.id));
     return { ...this.data, confluence: { ...this.data.confluence, pages }, jira: { issues } };
   }
 

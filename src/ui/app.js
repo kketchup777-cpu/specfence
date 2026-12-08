@@ -1043,12 +1043,23 @@ function emptyState(panel) {
       text: 'A PASS here would mean nothing was checked. Link a Confluence ADR to this issue (Jira → Link → Web link → page URL) and reopen the panel.',
     }),
     panel.canSeed
-      ? el('button', {
-          type: 'button',
-          class: 'sf-btn sf-btn-primary',
-          text: 'Load sample workspace',
-          onClick: () => runSeed(panel),
-        })
+      ? el('div', { class: 'sf-seed' }, [
+          // Name the write before it happens: the seeder creates Confluence pages and Jira issues.
+          el('p', {
+            class: 'sf-empty-note',
+            text: panel.seedPlan
+              ? `This creates ${panel.seedPlan.pages} ADR pages in a Confluence space, ` +
+                `${panel.seedPlan.issues} issues in Jira project ${panel.seedPlan.projectKey}, and ` +
+                `${panel.seedPlan.links} links between them. Nothing is deleted; existing pages and issues with the same titles are reused.`
+              : 'This creates sample ADR pages in Confluence and issues in Jira. Nothing is deleted.',
+          }),
+          el('button', {
+            type: 'button',
+            class: 'sf-btn sf-btn-primary',
+            text: 'Load sample workspace',
+            onClick: () => runSeed(panel),
+          }),
+        ])
       : null,
     el('p', {
       class: 'sf-empty-note',

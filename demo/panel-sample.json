@@ -813,6 +813,7 @@
   },
   "canSeed": false,
   "hasSample": true,
+  "seedPlan": null,
   "contextDiagnostics": [],
   "report": {
     "issueKey": "PAY-4",

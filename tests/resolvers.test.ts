@@ -237,3 +237,47 @@ test('the sample snapshot the demo uses is the one the tests verify', () => {
   assert.ok(compiled.invariants.length >= 10);
   assert.equal(demoSnapshot.confluence.pages.length, 3);
 });
+
+test('the byline explains its own count instead of leaving 5-vs-10 ambiguous', async () => {
+  // A judge sees "5 rules" on the ADR page and "10 rules govern this issue" in the panel. Both are
+  // right, and without a sentence saying so the pair reads as a contradiction.
+  const result = (await call('getPageRules', { pageId: PAGE_AUTH }, demoContext)) as {
+    invariants: { id: string }[];
+    governs: string[];
+    summary: {
+      authoredOnPage: number;
+      governedOnIssue: number;
+      sourceCount: number;
+      otherSources: { id: string; title: string; invariantIds: string[] }[];
+    };
+  };
+
+  assert.equal(result.summary.authoredOnPage, result.invariants.length);
+  assert.ok(result.summary.governedOnIssue >= result.summary.authoredOnPage);
+  assert.ok(result.summary.otherSources.length >= 1, 'other sources must be named');
+
+  // The specific rule a reader would look for on the wrong page: INV-CHECK-02 belongs to ADR-DATA-02.
+  const allOther = result.summary.otherSources.flatMap((source) => source.invariantIds);
+  const owned = new Set(result.invariants.map((inv) => inv.id));
+  for (const id of allOther) assert.ok(!owned.has(id), `${id} must not be listed as authored here`);
+});
+
+test('the byline and the panel agree on how many rules govern an issue', async () => {
+  // Live mismatch found by reading both surfaces: the byline said "PAY-2 is governed by 6 rules
+  // from 2 sources" while the panel said 10 from 3, because the page-first snapshot loaded only
+  // the requested ADR and not the sibling ADRs the same issue cites.
+  const byline = (await call('getPageRules', { pageId: PAGE_AUTH }, demoContext)) as {
+    summary: { governedOnIssue: number };
+  };
+  const panel = (await call('getPanel', { issueKey: 'PAY-4' }, demoContext)) as {
+    compiled: { invariants: unknown[] };
+  };
+
+  const compiledTotal = compileContext(demoSnapshot, 'PAY-4').invariants.length;
+  assert.equal(panel.compiled.invariants.length, compiledTotal, 'the panel reports the whole set');
+  assert.equal(
+    byline.summary.governedOnIssue,
+    compiledTotal,
+    'the byline must count the same rules the panel enforces',
+  );
+});

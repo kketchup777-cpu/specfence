@@ -424,6 +424,24 @@ export class AtlassianGateway implements ContextGateway {
       }
     }
 
+    // An issue's rules come from *every* ADR it cites, not just this page. Loading only this page
+    // made the byline say "PAY-2 is governed by 6 rules from 2 sources" while the panel said 10
+    // from 3 — the same issue described two ways, which reads as a bug even though each was
+    // internally consistent. Load the sibling ADRs so both numbers are computed from one context.
+    const known = new Set(pages.map((p) => p.id));
+    for (const issue of issues) {
+      for (const siblingId of issue.adrPageIds) {
+        if (known.has(siblingId)) continue;
+        known.add(siblingId);
+        try {
+          const sibling = await this.getPage(siblingId);
+          if (sibling) pages.push(sibling);
+        } catch (error) {
+          console.log(`[specfence] sibling page ${siblingId} unreadable: ${(error as Error).message}`);
+        }
+      }
+    }
+
     return {
       site: { cloudId: this.config.cloudId, key: 'atlassian', name: 'Atlassian Cloud' },
       now: this.config.now,
