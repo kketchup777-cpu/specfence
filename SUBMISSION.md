@@ -69,38 +69,130 @@ Rules note: "The same Submission can win up to one Grand Prize and one Bonus Pri
 
 ## Built with
 
-TypeScript, Atlassian Forge (Custom UI, Forge functions, Forge storage), Rovo agents and
-skills, Atlassian MCP server, Teamwork Graph API, Jira REST, Confluence REST.
-No third-party runtime libraries. ⏳ After JUDGE-REPORT R1, add `@forge/api`,
-`@forge/bridge`, `@forge/resolver`, `@forge/kvs`.
+TypeScript, Atlassian Forge (Custom UI, Forge functions, Forge storage), Rovo agents and skills,
+Atlassian MCP server, Teamwork Graph API, Jira REST, Confluence REST.
 
-## Testing instructions for judges ⏳ (final form depends on JUDGE-REPORT R3)
+First-party Atlassian packages: `@forge/api`, `@forge/bridge`, `@forge/resolver`, `@forge/kvs`.
+No third-party runtime libraries; the zero-dependency gate in `./eval.sh` enforces that and
+`docs/LICENCES.md` records every dependency and its licence.
 
-**Requirements.** An Atlassian Cloud site with Jira, Confluence and Rovo. You need
-**organization admin** to install, because the app requests Teamwork Graph scopes. The
-installation link only installs on sites that have both Jira and Confluence.
+## Installation link
 
-1. Open the installation link and install on your site.
-2. Open any Jira issue and find the **SpecFence** panel. An issue with no linked ADR shows
-   *"No decisions govern … yet"*. This is intended: SpecFence won't show a PASS when nothing was
-   checked.
-3. Click **Load sample workspace** in that panel and choose a Confluence space and Jira
-   project. SpecFence creates three ADR pages and three linked issues, then tells you which
-   issue to open.
-4. Open that issue. The panel lists the rules compiled from the new pages. Click **Check a
-   diff → Try the sample agent draft → Verify**: FAIL, with each finding linked to its ADR.
-   Then paste the compliant diff (in the repo at `fixtures/snapshot.ts`, `baselineDiff`):
-   PASS.
-5. Click **Run self-test**: the injected-violation sweep runs on this issue's rule set.
-6. **Rovo:** open Rovo Chat, choose *SpecFence Gatekeeper*, and ask *"What rules govern
-   <issue key> right now?"*
-7. **MCP (optional, admin):** under **Atlassian Administration → Apps → Sites → `<site>` →
-   Connected apps**, enable SpecFence's tools (off by default). Then, in an MCP client:
-   `https://mcp.atlassian.com/forge/<appId>`. Call `get-decision-context` with the issue key,
-   then `verify-change-invariants` with a diff. Full steps are in `skill.md`.
+Created in the Developer Console: **Distribution → Sharing**. See `docs/INSTALL.md` for the exact
+steps and the two settings that must be on. The application id is
+`ari:cloud:ecosystem::app/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05`.
 
-Without Teamwork Graph goals on your site, goal and team rules aren't compiled and the panel
-shows a diagnostic saying so. Confluence and Jira rules still work.
+## Testing instructions for judges
+
+Every step below was executed on a live site (`specfence-dev.atlassian.net`) while writing this; the
+expected text is what the app actually printed.
+
+**Requirements.** An Atlassian Cloud site with Jira and Confluence. An **organization admin** must
+install, because the app requests `read:graph:*` (Teamwork Graph) scopes. The link installs on sites
+that have both products.
+
+### 1. Install
+
+Open the installation link → **Install**. Approve the 13 scopes. Installs take about 30 seconds.
+
+### 2. Open the panel on a real issue
+
+Jira → any project → any issue. The panel is **not** auto-expanded:
+
+> Under the issue title, click **View app actions** → **SpecFence Gate**.
+
+Expected, on an issue with no linked ADR (the honest empty state):
+
+> **No decisions govern PAY-1 yet.**
+> A PASS here would mean nothing was checked. Link a Confluence ADR to this issue (Jira → Link →
+> Web link → page URL) and reopen the panel.
+> This creates 3 ADR pages in a Confluence space, 3 issues in Jira project PAY, and 5 links between
+> them. Nothing is deleted; existing pages and issues with the same titles are reused.
+> [ **Load sample workspace** ]
+
+### 3. Seed the demo workspace
+
+Click **Load sample workspace**. It creates 3 Confluence ADR pages, 3 Jira issues and the links
+between them, then opens the seeded issue for you.
+
+Expected toast:
+
+> Seeded 3 ADR page(s) and 3 issue(s) in `<space>` / PAY (using existing project PAY). Open PAY-2 to
+> see the compiled rules.
+
+### 4. Read the compiled rules
+
+You are now on the seeded issue. Expected panel header:
+
+> **SpecFence · PAY-2**  **No change submitted**
+> **10 rules govern this issue**
+> ADR-AUTH-03 · v1   ADR-DATA-02   PAY-3
+> 10 rules govern this issue. No change has been checked yet.
+> Teamwork Graph is reachable but reports no goal linked to PAY-2.
+
+The Fence Line glyph shows each rule as a post. One is greyed out and labelled inactive:
+**▸ Inactive (1)** → `INV-AUTH-09` superseded by `ADR-AUTH-03`. Expand it to confirm.
+
+### 5. Make it fail (the signature beat)
+
+Click **Check a diff** → **Try the sample agent draft**. The diff box fills with a real unified diff
+generated from *this issue's* rules, and a preview appears:
+
+> **Sample draft loaded**
+> 3 file(s), engineered to break 4 rule(s): INV-AUTH-01, INV-DATA-03, INV-AUTH-02, INV-CHECK-01.
+> · INV-AUTH-01: `createHash('md5')` matches /createHash(...)/ in src/auth/…
+> · INV-AUTH-02: adds denied dependency md5
+> · INV-CHECK-01: leaves 4 review item(s) on the governing ADR unattested
+> Verifying records a receipt on this issue. It is the same receipt the MCP tool writes, so the
+> chain stays honest — but it is a real write.
+> [ **Verify** ]
+
+Click **Verify**. Expected:
+
+> **FAIL** · **9 breaches** · from 3 sources · 10 rules
+
+Each breach cites a rule id and its source ADR (for example `INV-AUTH-01` → *ADR-AUTH-03:
+Authentication & Crypto Policy v3*). The receipt appears in the Submission dropdown as
+`… · just now · FAIL`.
+
+### 6. Prove the verifier is not a rubber stamp
+
+Click **Run self-test** in the same panel. Expected, with no submission needed:
+
+> The verifier caught every injected violation.
+> **17 of 17 caught** · 0 false passes · 3/3 controls clean
+> No change has been submitted, so the self-test uses a baseline derived from the 10 compiled
+> rule(s): … Prerequisites assumed closed because no change can close them: PAY-91=Done, PAY-3=Done.
+
+Below that is a per-rule table (`INV-AUTH-01` 3 injected / 3 caught, and so on). This is the claim
+that matters: the same verifier that just failed your draft catches every violation injected into
+its own rule set, and three legitimate control changes still pass.
+
+### 7. Check the Confluence side
+
+Open the ADR page linked from the issue (Jira → the web link under *첨부 파일* / Attachments). The
+byline under the title reads **SpecFence Invariants** → click it → **Show rules**:
+
+> **SpecFence · 5 rules**
+> This page defines 5 rules; PAY-2 is governed by 10 rules from 3 sources. The rest come from
+> ADR-DATA-02: Ledger Schema Migrations (INV-CHECK-02, INV-DATA-01, INV-DATA-02, INV-DATA-03) and
+> PAY-3 (INV-LINK-01).
+> Governs: PAY-2
+
+The 5-vs-10 difference is the composition from several sources, and the line names each one so no
+rule is unaccounted for.
+
+### 8. Optional: the agent path (Rovo / MCP)
+
+- **Rovo:** Rovo Chat → choose the SpecFence agent → *"What rules govern PAY-2 right now?"*
+- **MCP:** a site admin enables the app's tools under **Atlassian Administration → Apps → Sites →
+  `<site>` → Connected apps** (off by default), then points a client at
+  `https://mcp.atlassian.com/forge/15aa8bb1-fcff-43de-bda2-5bdd4d09bd05` and calls
+  `get-decision-context` then `verify-change-invariants`.
+
+**What you may not see.** If your site has no Teamwork Graph goals, goal and team rules are not
+compiled and the panel says so rather than silently omitting them — Confluence and Jira rules still
+work. A brand-new site with no Confluence space gets the empty state, which is the honest answer.
 
 ## Video
 
@@ -119,18 +211,20 @@ YouTube (public): ⏳ `<link>`. Script: `docs/DEMO.md`.
 
 ## Claims ledger (internal; do not paste)
 
-| # | Claim used above | Evidence today | Status |
+| # | Claim used above | Evidence | Status |
 | --- | --- | --- | --- |
-| 1 | 133 tests, 15/15 eval gates, 18/18 scenarios | `npm test`, `./eval.sh`, `npm run scenarios` at 1f19dbc + docs commit | ✅ offline (re-run on the final commit) |
-| 2 | 21/21 caught, 0 false passes, 3/3 controls, 100% coverage | `scripts/check-sabotage.ts` on the fixture rule set | ✅ offline · ⏳ on a live rule set |
-| 3 | Deterministic verdicts | `scripts/check-determinism.ts` | ✅ |
-| 4 | No remotes / no external egress | `scripts/check-no-egress.ts`, manifest lint | ✅ static · ⏳ `forge eligibility` + Runs on Atlassian badge |
-| 5 | Panel shows this issue's rules and the latest submission | Panel renders static `panel-data.json` (`src/ui/app.js:37-42`) | ❌ until R1 + R4 |
-| 6 | "Run self-test" runs on the issue's rule set | Button replays precomputed data (`src/ui/app.js:343-349`) | ❌ until R1 + R4 |
-| 7 | "Load sample workspace" seeds from the panel | Seed action unreachable; links to fixture page ids | ❌ until R3 |
-| 8 | Rovo agent answers with rule ids | Not run | ⏳ needs deploy |
-| 9 | MCP tools work from a third-party client | `run-sabotage-check` fails without `diff`; `approvals` not in schema | ❌ until R2 · ⏳ deploy |
-| 10 | Reads Teamwork Graph | Call shape wrong (`asApp`, object arg, non-ARI ids) | ❌ until R5 · ⏳ deploy |
-| 11 | Confluence byline shows the page's rules | Uses the issue-panel UI | ❌ until R8 |
-| 12 | Works at phone width | 390 px render overflows horizontally | ❌ until R7 (claim removed from copy) |
-| 13 | Installation link | Not deployed | ⏳ user action |
+| 1 | 181 tests, 19/19 eval gates | `npm test`, `./eval.sh` on this commit | ✅ |
+| 2 | Every injected violation caught, 0 false passes, 3/3 controls | `Run self-test` on live PAY-2: "17 of 17 caught · 0 false passes · 3/3 controls clean", plus a per-rule table | ✅ live |
+| 3 | Deterministic verdicts | `scripts/check-determinism.ts` | ✅ offline |
+| 4 | No external egress | `scripts/check-no-egress.ts`, manifest lint; Forge reports the app eligible for *Runs on Atlassian* | ✅ |
+| 5 | Panel shows this issue's rules and the latest submission | Live PAY-2: "SpecFence · PAY-2", "10 rules govern this issue", citations to ADR-AUTH-03 v1 and ADR-DATA-02 | ✅ live |
+| 6 | "Run self-test" runs on this issue's rule set with no submission | Live PAY-2 before any submission: 17/17, with the synthetic baseline disclosed | ✅ live |
+| 7 | "Load sample workspace" seeds from the panel | Live: "Seeded 3 ADR page(s) and 3 issue(s) in MFS / PAY", 3 remote links, 1 blocking link | ✅ live |
+| 8 | Rovo agent answers with rule ids | Not run | ⏳ needs Rovo on the site |
+| 9 | MCP tools work from a third-party client | Schemas match handlers offline; needs the Connected-apps toggle | ⏳ admin |
+| 10 | Reads Teamwork Graph | Live: `twg echo -> ok`; no goal linked, so no goal rule has fired from live data | ⚠ reachable, goal data absent |
+| 11 | Confluence byline shows the page's rules | Live ADR-AUTH-03: "5 rules", "Governs: PAY-2", plus the source breakdown | ✅ live |
+| 12 | Works at phone width | `scripts/render-states.mjs`: no horizontal overflow at 262 / 390 / 760 px | ✅ |
+| 13 | Installation link | Steps in `docs/INSTALL.md` | ⏳ user action |
+| 14 | The panel and the byline agree on rule counts | Test asserts the byline total equals the panel total; live: both reported 10 | ✅ |
+| 15 | The reported `GATEWAY_FAILED` is gone | `MOBL-57` on the Forge demo site and `PAY-1`/`PAY-2` on specfence-dev all render | ✅ live |

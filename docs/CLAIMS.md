@@ -64,6 +64,10 @@ instrument, and the "blocker" below was a misdiagnosis. The panel renders and ca
 | Teamwork Graph is reachable from the app | `forge logs`: `twg echo -> ok`; the panel states "Teamwork Graph is reachable but reports no goal linked to PAY-2" rather than omitting goal rules silently |
 | The panel is honest when nothing governs the issue | `PAY-1` before seeding: "No decisions govern PAY-1 yet. A PASS here would mean nothing was checked", with the real issue key and no fixture data |
 | One-click seeding works end to end on a fresh site | Panel toast: "Seeded 3 ADR page(s) and 3 issue(s) in MFS / PAY (using existing project PAY)" — 3 Confluence pages created, `PAY-2`/`PAY-3` created, 3 ADR remote links written, `PAY-3` blocking link created |
+| The self-test runs before any change is submitted | Live on `PAY-2` with no submission: "17 of 17 caught · 0 false passes · 3/3 controls clean", plus a per-rule Injected/Caught table and a note naming the synthetic baseline and the prerequisites it assumes closed |
+| The sample agent draft fills a real diff and fails | Live `PAY-2`: "3 file(s), engineered to break 4 rule(s): INV-AUTH-01, INV-DATA-03, INV-AUTH-02, INV-CHECK-01"; Verify returned FAIL with 9 breaches from 3 sources |
+| The byline explains its count against the panel's | Live `ADR-AUTH-03`: "This page defines 5 rules; PAY-2 is governed by 10 rules from 3 sources. The rest come from ADR-DATA-02 … (INV-CHECK-02, INV-DATA-01, INV-DATA-02, INV-DATA-03) and PAY-3 (INV-LINK-01)." |
+| Only one SpecFence panel is offered per issue | The development environment is uninstalled from specfence-dev; `forge install list -e development` is empty and the issue view shows one "SpecFence Gate" section |
 | Superseded ADRs stop firing, from live page data | `PAY-2` panel: "INV-AUTH-09 is inactive: ADR-AUTH-02: Session Token Format (superseded) was superseded by ADR-AUTH-03" |
 | The Confluence byline renders and lists the page's rules | `ADR-AUTH-03` (page 458754) byline: "SpecFence Invariants (Development)" → "· 5 rules" → INV-AUTH-01..04, INV-CHECK-01 with severities, and "Governs: PAY-2" |
 

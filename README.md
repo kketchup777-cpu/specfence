@@ -22,13 +22,15 @@ done. The same tools back a Rovo agent and a Rovo skill.
 
 | Part | State |
 | --- | --- |
-| Deterministic core (`src/core/`) | Done. 165 offline tests; `./eval.sh` 19/19. |
+| Deterministic core (`src/core/`) | Done. 181 offline tests; `./eval.sh` 19/19. |
 | Panel wired to a real backend | Done: `@forge/bridge` `invoke('getPanel')` + `view.getContext()`; no static payload. |
 | Fence Line UI + all panel states | Done, with `?state=` renders gated for horizontal overflow at 390/760px. |
 | Forge deployment | **Deployed to production and development**, installed on `specfence-dev` (Jira + Confluence, 4 installations). |
 | Jira issue panel on the live site | **Works.** `jira:issuePanel` is not auto-expanded: open **View app actions** under the issue title and add *SpecFence Gate*. On `PAY-2` it reports "10 rules govern this issue". |
 | Live Jira/Confluence reads | **Verified**, with status codes in `forge logs` (`200` on issue, remote-link and page reads). |
-| One-click seeding | **Verified** on specfence-dev: 3 ADR pages, 3 issues, 3 remote links, 1 blocking link. |
+| One-click seeding | **Verified** on specfence-dev: 3 ADR pages, 3 issues, 3 remote links, 1 blocking link. The button states what it will create before the click. |
+| Self-test ("prove the verifier works") | **Verified live on a fresh issue**: 17 of 17 caught, 0 false passes, 3/3 controls, with a per-rule table. Runs without any submitted change. |
+| Sample agent draft | **Verified live**: fills a real diff generated from this issue's rules, then Verify returns FAIL with 9 breaches from 3 sources. |
 | Confluence byline | **Verified**: `ADR-AUTH-03` shows "5 rules" and "Governs: PAY-2". |
 | Teamwork Graph, live | **Reachable** (`twg echo -> ok`) and the panel says so; goal *data* still absent, so no goal rule has fired. |
 | Rovo agent/skill/MCP at runtime | Declared and lint-clean; **not demonstrated** (Rovo availability on the site unknown). |
