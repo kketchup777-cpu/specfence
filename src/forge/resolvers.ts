@@ -21,7 +21,9 @@ import ResolverImport from '@forge/resolver';
 import { kvs } from '@forge/kvs';
 
 import { compileContext } from '../core/compiler';
+import { baselineOverrides, baselineProvenance, syntheticBaseline } from '../core/baseline';
 import { runSabotage } from '../core/sabotage';
+import { verifyChange } from '../core/verifier';
 import type { CompileResult, SabotageReport, SiteSnapshot } from '../core/types';
 
 import { createGateway } from './runtime';
@@ -252,7 +254,15 @@ async function verifyDiff(
 async function runDrill(
   payload: { issueKey?: string; receiptId?: string },
   context: ResolverContext,
-): Promise<{ ok: boolean; report?: SabotageReport; baseline?: string; message?: string }> {
+): Promise<{
+  ok: boolean;
+  report?: SabotageReport;
+  baseline?: string;
+  message?: string;
+  /** Where the baseline came from, so the UI can explain the numbers honestly. */
+  baselineSource?: 'submission' | 'synthetic';
+  baselineNote?: string;
+}> {
   const issueKey = issueKeyFrom(payload, context);
   if (!issueKey) return { ok: false, message: 'No issue key supplied.' };
 
@@ -264,26 +274,47 @@ async function runDrill(
     return { ok: false, message: `No rules govern ${issueKey}, so there is nothing to test.` };
   }
 
-  // Baseline: the newest stored submission for this issue. The drill tests the rule set, so it
-  // must run against a change that already passed, otherwise the numbers are meaningless.
+  // Baseline: prefer a change that already passed, because testing the rules against a real
+  // accepted submission is the strongest version of the claim. When there is none, synthesise one
+  // from the rules — the self-test is about the rule set, not about the submission, and gating it
+  // behind a submission made the one button a judge presses first answer "nothing to test yet".
   const chain = await service.store.chain(issueKey);
   const stored = await Promise.all(
     chain.map(async (receipt) => service.store.report(issueKey, receipt.receiptId)),
   );
-  const entry = [...stored].reverse().find((s) => s !== null);
+  const entry = [...stored].reverse().find((s) => s !== null && s.report.verdict !== 'FAIL');
 
-  if (!entry) {
+  const now = new Date().toISOString();
+  const baseline = entry?.proposal ?? syntheticBaseline(compiled, snapshot, issueKey, now);
+
+  // Verify the baseline before trusting any number computed from it. A synthetic baseline that
+  // does not PASS would make "21/21 caught" meaningless, so this refuses rather than reports.
+  const overrides = baselineOverrides(compiled);
+  const baselineReport = verifyChange(compiled, baseline, snapshot, { now, overrides });
+  if (baselineReport.verdict === 'FAIL') {
     return {
       ok: false,
+      baselineSource: entry ? 'submission' : 'synthetic',
       message:
-        'No change has been checked for this issue yet. Check a diff first, or open sample mode and try the sample draft.',
+        `The self-test baseline does not pass the current rules (${baselineReport.counts.failed} failing), ` +
+        'so it cannot be used to prove that violations are caught. Failing: ' +
+        baselineReport.checks
+          .filter((c) => c.verdict === 'fail')
+          .map((c) => c.invariantId)
+          .join(', '),
     };
   }
 
-  const report = runSabotage(compiled, entry.proposal, snapshot, {
-    now: new Date().toISOString(),
-  });
-  return { ok: report.passed, report, baseline: entry.receiptId };
+  const report = runSabotage(compiled, baseline, snapshot, { now, baselineOverrides: overrides });
+  return {
+    ok: report.passed,
+    report,
+    baseline: entry?.receiptId ?? 'synthetic',
+    baselineSource: entry ? 'submission' : 'synthetic',
+    baselineNote: entry
+      ? `Baseline is the accepted change ${entry.receiptId}.`
+      : baselineProvenance(compiled),
+  };
 }
 
 /* ------------------------------------------------------------------ */

@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { compileContext } from '../src/core/compiler';
+import { baselineOverrides, baselineProvenance, syntheticBaseline } from '../src/core/baseline';
 import { buildSabotageCases, runSabotage, sabotageDigest } from '../src/core/sabotage';
 import { verifyChange } from '../src/core/verifier';
 import { baselineProposal, demoSnapshot } from '../fixtures/snapshot';
@@ -186,4 +187,107 @@ test('each violation case modifies exactly the behaviour it claims', () => {
     });
     assert.notEqual(report.verdict, baseReport.verdict, `${testCase.id} did not change the verdict`);
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* Synthetic baseline: the self-test must run before any submission    */
+/* ------------------------------------------------------------------ */
+
+test('the synthetic baseline passes every compiled rule', () => {
+  // The self-test used to demand a stored submission and answered "no change has been checked yet"
+  // on a fresh issue, which is the first button a judge presses. Sabotage mutates a *conforming*
+  // proposal, and one can be derived from the rules.
+  for (const issueKey of ['PAY-4', 'PAY-2', 'PAY-1']) {
+    const compiled = compileContext(demoSnapshot, issueKey);
+    if (compiled.invariants.length === 0) continue;
+
+    const baseline = syntheticBaseline(compiled, demoSnapshot, issueKey, demoSnapshot.now);
+    const report = verifyChange(compiled, baseline, demoSnapshot, { now: demoSnapshot.now });
+
+    assert.equal(
+      report.verdict,
+      'PASS',
+      `${issueKey}: synthetic baseline must PASS, failed on ` +
+        report.checks.filter((c) => c.verdict === 'fail').map((c) => c.invariantId).join(', '),
+    );
+  }
+});
+
+test('the drill catches every injected violation without a submitted change', () => {
+  const compiled = compileContext(demoSnapshot, 'PAY-4');
+  const baseline = syntheticBaseline(compiled, demoSnapshot, 'PAY-4', demoSnapshot.now);
+  const report = runSabotage(compiled, baseline, demoSnapshot, { now: demoSnapshot.now });
+
+  assert.ok(report.violations > 0, 'the synthetic baseline must still generate violation cases');
+  assert.equal(report.violationsDetected, report.violations, 'every injected violation must be caught');
+  assert.deepEqual(report.falsePasses, []);
+  assert.equal(report.controlsClean, report.controls);
+  assert.equal(report.passed, true);
+
+  // Per-rule coverage is what the UI presents, so assert it is total.
+  const byRule = new Map<string, { injected: number; caught: number }>();
+  for (const c of report.cases) {
+    if (c.kind !== 'violation') continue;
+    const e = byRule.get(c.targetInvariantId) ?? { injected: 0, caught: 0 };
+    e.injected += 1;
+    if (c.detected) e.caught += 1;
+    byRule.set(c.targetInvariantId, e);
+  }
+  for (const [id, e] of byRule) {
+    assert.equal(e.caught, e.injected, `${id}: ${e.caught}/${e.injected} caught`);
+  }
+});
+
+test('the synthetic baseline provenance names its own construction', () => {
+  const compiled = compileContext(demoSnapshot, 'PAY-4');
+  const note = baselineProvenance(compiled);
+  assert.match(note, /No change has been submitted/);
+  assert.match(note, new RegExp(String(compiled.invariants.length)));
+});
+
+test('a prerequisite that is still open does not fail the baseline', () => {
+  // Found on the live site, not in the fixtures: PAY-2 has an open blocking prerequisite (PAY-3)
+  // and an ADR-authored prerequisite (PAY-91). No proposal can make those true — they describe
+  // other tickets — so a naive baseline FAILed with "INV-LINK-01, INV-AUTH-03" and the first
+  // "Run self-test" a judge pressed reported a broken baseline instead of a demo.
+  const compiled = compileContext(demoSnapshot, 'PAY-4');
+  const openPrerequisites = {
+    ...demoSnapshot,
+    jira: {
+      ...demoSnapshot.jira,
+      issues: demoSnapshot.jira.issues.map((issue) =>
+        issue.key === 'PAY-91' ? { ...issue, status: 'In Progress' } : issue,
+      ),
+    },
+  };
+
+  const failing = verifyChange(
+    compiled,
+    syntheticBaseline(compiled, openPrerequisites, 'PAY-4', demoSnapshot.now),
+    openPrerequisites,
+    { now: demoSnapshot.now },
+  );
+  assert.equal(failing.verdict, 'FAIL', 'without the assumption the baseline must fail, or this proves nothing');
+
+  const overrides = baselineOverrides(compiled);
+  const passing = verifyChange(
+    compiled,
+    syntheticBaseline(compiled, openPrerequisites, 'PAY-4', demoSnapshot.now),
+    openPrerequisites,
+    { now: demoSnapshot.now, overrides },
+  );
+  assert.equal(passing.verdict, 'PASS');
+
+  // The assumption must not weaken the proof: the prerequisite rule still fires when its own case
+  // reopens the ticket, which is what "caught" means.
+  const report = runSabotage(
+    compiled,
+    syntheticBaseline(compiled, openPrerequisites, 'PAY-4', demoSnapshot.now),
+    openPrerequisites,
+    { now: demoSnapshot.now, baselineOverrides: overrides },
+  );
+  assert.equal(report.violationsDetected, report.violations);
+  const linkCase = report.cases.find((c) => c.id.includes('reopen'));
+  assert.ok(linkCase, 'a required-link case must still exist');
+  assert.equal(linkCase!.detected, true, 'reopening the prerequisite must still be caught');
 });

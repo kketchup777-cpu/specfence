@@ -23,6 +23,7 @@ import type {
   CompileResult,
   ForbiddenDependencySpec,
   ForbiddenPatternSpec,
+  ContextOverrides,
   GoalAlignmentSpec,
   Invariant,
   OwnershipApprovalSpec,
@@ -35,6 +36,30 @@ import type {
 } from './types';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+/**
+ * Later overrides win per key.
+ *
+ * A case that reopens a prerequisite must still see every other baseline assumption, or it would be
+ * judged in a site where the remaining prerequisites are open again and would fail for the wrong
+ * reason — which is exactly the "unrelated failure does not count as detection" case.
+ */
+function mergeOverrides(base?: ContextOverrides, additional?: ContextOverrides): ContextOverrides {
+  const merge = <T extends Record<string, unknown>>(a: T[] = [], b: T[] = [], key: keyof T) => {
+    const out = [...a];
+    for (const entry of b) {
+      const at = out.findIndex((existing) => existing[key] === entry[key]);
+      if (at >= 0) out[at] = entry;
+      else out.push(entry);
+    }
+    return out;
+  };
+  return {
+    issueStatus: merge(base?.issueStatus, additional?.issueStatus, 'issueKey'),
+    goalStatus: merge(base?.goalStatus, additional?.goalStatus, 'goalId'),
+    pageReview: merge(base?.pageReview, additional?.pageReview, 'pageId'),
+  };
+}
 
 /**
  * Materialises a concrete sample path from a glob so a sabotage case can touch it.
@@ -375,15 +400,20 @@ export function runSabotage(
   compiled: CompileResult,
   baseline: ChangeProposal,
   snapshot: SiteSnapshot,
-  options: { now?: string } = {},
+  options: { now?: string; baselineOverrides?: ContextOverrides } = {},
 ): SabotageReport {
   const cases = buildSabotageCases(compiled, baseline, snapshot);
-  const baselineReport = verifyChange(compiled, baseline, snapshot, { now: options.now });
+  // The baseline is judged with the same assumptions each case is judged under, otherwise a rule
+  // about a *different* ticket's status fails the reference point and no case can be scored.
+  const baselineReport = verifyChange(compiled, baseline, snapshot, {
+    now: options.now,
+    overrides: options.baselineOverrides,
+  });
 
   const results: SabotageCaseResult[] = cases.map((testCase) => {
     const report = verifyChange(compiled, testCase.proposal, snapshot, {
       now: options.now,
-      overrides: testCase.contextOverrides,
+      overrides: mergeOverrides(options.baselineOverrides, testCase.contextOverrides),
     });
     const fails = failedCheckIds(report);
     const cites = report.checks

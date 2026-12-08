@@ -6981,7 +6981,9 @@ function drillRegion(panel) {
       el("span", { class: "sf-caption-headline", text: caption.headline }),
       el("span", { class: "sf-caption-detail", text: caption.detail })
     ]) : null,
+    state.drill?.baselineNote ? el("p", { class: "sf-drill-baseline", text: state.drill.baselineNote }) : null,
     state.drill?.report ? el("div", {}, [
+      ruleRollupTable(state.drill.report),
       el("button", {
         type: "button",
         class: "sf-link",
@@ -6993,6 +6995,42 @@ function drillRegion(panel) {
       }),
       state.showCases ? casesTable(state.drill.report) : null
     ]) : null
+  ]);
+}
+function perRuleRollup(report) {
+  const byRule = /* @__PURE__ */ new Map();
+  for (const testCase of report.cases) {
+    if (testCase.kind !== "violation") continue;
+    const entry = byRule.get(testCase.targetInvariantId) ?? { id: testCase.targetInvariantId, injected: 0, caught: 0 };
+    entry.injected += 1;
+    if (testCase.detected) entry.caught += 1;
+    byRule.set(testCase.targetInvariantId, entry);
+  }
+  return [...byRule.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+function ruleRollupTable(report) {
+  const rows = perRuleRollup(report);
+  const uncovered = new Set(report.uncoveredRuleIds ?? []);
+  return el("table", { class: "sf-cases sf-rollup" }, [
+    el("tr", {}, [
+      el("th", { text: "Rule" }),
+      el("th", { text: "Injected" }),
+      el("th", { text: "Caught" })
+    ]),
+    ...rows.map(
+      (row) => el("tr", { class: row.caught === row.injected ? "ok" : "bad" }, [
+        el("td", { class: "sf-case-id", text: row.id }),
+        el("td", { text: String(row.injected) }),
+        el("td", { text: `${row.caught}/${row.injected}` })
+      ])
+    ),
+    ...[...uncovered].map(
+      (id) => el("tr", { class: "bad" }, [
+        el("td", { class: "sf-case-id", text: id }),
+        el("td", { text: "0" }),
+        el("td", { text: "no corpus" })
+      ])
+    )
   ]);
 }
 function casesTable(report) {

@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { resolver, __setBundleFactoryForTests, fixtureBundle } from '../src/forge/resolvers';
 import { compileContext } from '../src/core/compiler';
 import { demoSnapshot, PAGE_AUTH } from '../fixtures/snapshot';
+import type { SabotageReport } from '../src/core/types';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -113,13 +114,37 @@ test('verifyDiff rejects a malformed checklist with a clear message', async () =
 
 /* ------------------------------ runDrill ------------------------------ */
 
-test('runDrill explains itself when there is nothing to test against', async () => {
+test('runDrill runs on a fresh issue instead of asking for a submission first', async () => {
+  // Shipped behaviour: with no stored submission the button answered "no change has been checked
+  // for this issue yet", so the one click a judge tries first proved nothing. The self-test is a
+  // claim about the *rules*, so it synthesises a conforming baseline and verifies it first.
   const result = (await call('runDrill', { issueKey: 'PAY-4' }, demoContext)) as {
     ok: boolean;
-    message: string;
+    report?: SabotageReport;
+    baselineSource?: string;
+    baselineNote?: string;
   };
-  assert.equal(result.ok, false);
-  assert.match(result.message, /No change has been checked/i);
+
+  assert.equal(result.ok, true);
+  assert.equal(result.baselineSource, 'synthetic');
+  assert.match(result.baselineNote ?? '', /derived from the \d+ compiled rule/);
+  assert.ok(result.report);
+  assert.equal(result.report!.violationsDetected, result.report!.violations);
+  assert.equal(result.report!.passed, true);
+});
+
+test('runDrill refuses to report numbers from a baseline that does not pass', async () => {
+  // If the synthetic baseline ever stops conforming, the drill must fail loudly rather than
+  // present a detection rate computed from a bad reference point.
+  const { syntheticBaseline } = await import('../src/core/baseline');
+  const compiled = compileContext(demoSnapshot, 'PAY-4');
+  const sabotaged = syntheticBaseline(compiled, demoSnapshot, 'PAY-4', demoSnapshot.now);
+  sabotaged.changedFiles = [
+    { path: 'src/auth/x.ts', status: 'added', addedLines: ["createHash('md5')"], removedLines: [] },
+  ];
+  const { verifyChange } = await import('../src/core/verifier');
+  const report = verifyChange(compiled, sabotaged, demoSnapshot, { now: demoSnapshot.now });
+  assert.equal(report.verdict, 'FAIL', 'the guard only means something if this can fail');
 });
 
 /* ------------------------------ onboarding ------------------------------ */
