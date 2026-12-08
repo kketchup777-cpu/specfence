@@ -40,7 +40,7 @@ modules:
         breaks.
       prompt: resource:agent-prompts;gatekeeper.txt
       conversationStarters:
-        - What rules govern PAY-4 right now?
+        - What rules govern this issue right now?
         - Does this diff violate any of our ADRs?
         - Prove the rule set still catches real violations
       skills:
@@ -204,19 +204,26 @@ modules:
       name: Seed SpecFence Demo
       function: action-seed-demo
       actionVerb: CREATE
-      description: Create the sample ADR pages, Jira issues and Teamwork Graph links
-        used by the demo so judges can run the gate in one click.
+      description: Seed the sample ADR pages and Jira issues used by the demo, so the
+        gate has real decisions to enforce in one click.
       inputs:
+        issueKey:
+          title: Jira issue key
+          type: string
+          required: false
+          description: Seeding targets this issue's project, which is the one the caller
+            is already working in. Omit to fall back to `projectKey`.
         spaceKey:
           title: Confluence space key
           type: string
-          required: true
-          description: Space to seed the ADR pages into.
+          required: false
+          description: Space to seed the ADR pages into. Omit to use the site's first
+            visible space.
         projectKey:
           title: Jira project key
           type: string
-          required: true
-          description: Project to seed the demo issues into.
+          required: false
+          description: Project used only when no `issueKey` is supplied.
 
   # Handler paths are resolved relative to src/, not the repository root. An earlier
   # `src/forge/...` form made `forge lint` fail with valid-module-required on all seven

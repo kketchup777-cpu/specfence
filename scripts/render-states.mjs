@@ -2,12 +2,17 @@
 /**
  * Gate: every panel state renders without horizontal overflow, at desktop and phone widths.
  *
- * DESIGN.md §6 and §10.5 make "the page never scrolls horizontally" a hard requirement, and the
- * judge report found the previous build clipped the verdict line and every citation at 390px. It
- * is now a gate rather than a sentence in the README.
+ * DESIGN.md §6 and §10.5 make "the page never scrolls horizontally" a hard requirement. An
+ * earlier build clipped the verdict line and every citation at 390px, so this is a gate rather
+ * than a sentence in the README.
  *
- * Needs a browser. Skipped with a clear label when none is available, so `./eval.sh` still gives a
- * meaningful result on a machine without Chrome.
+ * Needs a browser engine. It prints `SKIP: …` and exits 0 when none is available, and `eval.sh`
+ * counts that as SKIPPED, not as PASS: a layout check that never rendered must not read as
+ * evidence that the layout is fine.
+ *
+ * Discovery is deliberately closed: a browser driver from a scratch directory is not a dependency
+ * this project declares, so it is not looked for. Set `PLAYWRIGHT_CORE` to a resolvable package
+ * path, or `CHROME_PATH` plus an installed `playwright-core`.
  */
 
 import { spawn } from 'node:child_process';
@@ -28,7 +33,7 @@ const CHROME_CANDIDATES = [
 const chrome = CHROME_CANDIDATES.find((p) => existsSync(p));
 if (!chrome) {
   console.log('SKIP: no Chrome/Chromium found; cannot verify layout in a real engine.');
-  console.log('      Set CHROME_PATH to enable this gate.');
+  console.log('      Set CHROME_PATH to the browser binary to enable this gate.');
   process.exit(0);
 }
 
@@ -41,11 +46,7 @@ const require = createRequire(import.meta.url);
  * `import()`. It is also optional: this gate is about layout, not about the app's dependency set,
  * so a machine without a browser driver skips rather than fails.
  */
-const PLAYWRIGHT_PATHS = [
-  process.env.PLAYWRIGHT_CORE,
-  'playwright-core',
-  '/private/tmp/pwcheck/node_modules/playwright-core',
-].filter(Boolean);
+const PLAYWRIGHT_PATHS = [process.env.PLAYWRIGHT_CORE, 'playwright-core'].filter(Boolean);
 
 function loadPlaywright() {
   for (const candidate of PLAYWRIGHT_PATHS) {
@@ -61,6 +62,7 @@ function loadPlaywright() {
 const pw = loadPlaywright();
 if (!pw) {
   console.log('SKIP: playwright-core is not installed; cannot drive a browser.');
+  console.log('      `npm i -D playwright-core` (or set PLAYWRIGHT_CORE) enables this gate.');
   process.exit(0);
 }
 

@@ -22,21 +22,22 @@ because the app requests the Teamwork Graph scopes. Judge-facing walkthrough:
 - **No remotes, no external fetch.** The manifest declares no `remotes` and no
   `permissions.external`, and `scripts/check-no-egress.ts` fails the build if either appears.
   `forge deploy` reports the version is *eligible for the Runs on Atlassian program*.
-- **Offline test harness.** 181 tests and 19 `eval.sh` gates, no network, Node 22.6+.
+- **Offline test harness.** 191 tests and 19 `eval.sh` gates, no network, Node 22.6+.
 
 ## Status (2026-12-08)
 
 | Part | State |
 | --- | --- |
-| Deterministic core (`src/core/`) | Done. 181 offline tests; `./eval.sh` 19/19. |
+| Deterministic core (`src/core/`) | Done. 191 offline tests; `./eval.sh` 19 gates (one, the headless layout render, skips unless `playwright-core` is installed). |
 | Panel wired to a real backend | Done: `@forge/bridge` `invoke('getPanel')` + `view.getContext()`; no static payload. |
 | Fence Line UI + all panel states | Done, with `?state=` renders gated for horizontal overflow at 390/760px. |
-| Forge deployment | **Deployed to production and development**, installed on `specfence-dev` (Jira + Confluence, 4 installations). |
+| Forge deployment | **Deployed to production**; installed on `specfence-dev` and `one-atlas-vfan` (Jira + Confluence each). The development environment was deliberately uninstalled, so a judge cannot land on a second, differently-versioned copy. |
 | Jira issue panel on the live site | **Works.** `jira:issuePanel` is not auto-expanded: open **View app actions** under the issue title and add *SpecFence Gate*. On `PAY-2` it reports "10 rules govern this issue". |
 | Live Jira/Confluence reads | **Verified**, with status codes in `forge logs` (`200` on issue, remote-link and page reads). |
 | One-click seeding | **Verified** on specfence-dev: 3 ADR pages, 3 issues, 3 remote links, 1 blocking link. The button states what it will create before the click. |
 | Self-test ("prove the verifier works") | **Verified live on a fresh issue**: 17 of 17 caught, 0 false passes, 3/3 controls, with a per-rule table. Runs without any submitted change. |
 | Sample agent draft | **Verified live**: fills a real diff generated from this issue's rules, then Verify returns FAIL with 9 breaches from 3 sources. |
+| Compliant sample (the PASS path) | **Verified offline and built from live rules**: `Try a compliant fix` fills a diff plus the attestations, rollback plan and approvals the rules demand, and Verify returns PASS with 0 failures. Where a prerequisite issue is still open the preview says which one and what would close it, instead of promising a PASS the diff cannot deliver. |
 | Confluence byline | **Verified**: `ADR-AUTH-03` shows "5 rules" and "Governs: PAY-2". |
 | Teamwork Graph, live | **Reachable** (`twg echo -> ok`) and the panel says so; goal *data* still absent, so no goal rule has fired. |
 | Rovo agent/skill/MCP at runtime | Declared and lint-clean; **not demonstrated** (Rovo availability on the site unknown). |
@@ -78,13 +79,15 @@ forbidden dependency, required link, doc freshness, goal alignment, checklist co
 required artifact, ownership approval, change scope. Each check returns evidence a person
 can re-derive by hand.
 
-**The verifier tests itself.** `src/core/sabotage.ts` injects 21 realistic violations into the
-current rule set and requires the real verifier to catch each one *and* attribute it to the
-targeted rule. Controls must stay green, and a trap case checks that a retired ADR rule doesn't
-fire. On the sample rule set:
+**The verifier tests itself.** `src/core/sabotage.ts` injects a violation for every failure mode
+the current rule set can express and requires the real verifier to catch each one *and* attribute
+it to the targeted rule. Controls must stay green, and a trap case checks that a retired ADR rule
+doesn't fire. The count is a property of the rule set, not a constant: 21 on the offline fixture
+corpus, and **17 on the seeded live workspace** against its 10 compiled rules.
 
 ```
-21/21 violations caught · 0 false passes · 3/3 controls clean · 100% rule coverage
+21/21 violations caught · 0 false passes · 3/3 controls clean · 100% rule coverage   (fixtures)
+17 of 17 caught       · 0 false passes · 3/3 controls clean                          (live PAY-2)
 ```
 
 **Verdicts are hash-chained receipts** (`src/core/receipt.ts`). Editing an earlier receipt
@@ -100,7 +103,7 @@ caught a real ordering bug during development.
 | Module | Purpose |
 | --- | --- |
 | `jira:issuePanel` | SpecFence panel on each issue |
-| `confluence:contentBylineItem` | Rules a page contributes (spec in `DESIGN.md` §7; not yet separate from the issue panel) |
+| `confluence:contentBylineItem` | Rules a page contributes. It has its own resource (`build/byline`) and its own resolver entry point, and reconciles its count against the issue panel's (`DESIGN.md` §7). |
 | `rovo:agent` *SpecFence Gatekeeper* | Rovo Chat agent using the actions below |
 | `rovo:skill` `spec-verification` | Reusable skill (`skills/spec-verification/SKILL.md`) |
 | `rovo:mcp` | Exposes `get-decision-context`, `verify-change-invariants`, `run-sabotage-check`, `record-verification-receipt` |
@@ -144,14 +147,14 @@ src/ui/                      Panel: no framework, no CDN, no external font
   demo-bridge.js             Loopback shim used only by the offline demo build
 src/lint/                    Manifest linter for documented Forge/Rovo limits
 fixtures/                    Sample site snapshot + 18-scenario regression corpus
-tests/                       181 tests, offline
+tests/                       191 tests, offline
 scripts/                     eval gates and the offline demo server
 ```
 
 ## Run it locally
 
 ```bash
-npm test            # 181 tests, no network
+npm test            # 191 tests, no network
 ./eval.sh           # 19 gates; exits non-zero on failure
 npm run scenarios   # 18 scenarios with pinned verdicts
 npm run build:ui    # bundle build/ui + build/byline (inline @forge/bridge)
@@ -209,13 +212,14 @@ list; `SUBMISSION.md` § **AI tools leveraged** is the submission copy.
 
 | Tool | Role |
 | --- | --- |
-| **DeepSeek V4.1 Flash** | Bulk implementation across the deterministic core, Forge adapters, panel, tests and gates. Commit author `Codegeist-DeepSeek-Impl`. |
+| **DeepSeek V4.1 Flash** | Bulk implementation across the deterministic core, Forge adapters, panel, tests and gates. |
 | **Claude Opus 5.5** | Architecture review, the Fence Line design spec, the demo script, submission copy, and a blind adversarial review against the Codegeist rubric. |
 | **GPT 6.2 Astra** | Bug-hunting and hill-climbing against the frozen `./eval.sh` score, plus an isolated experimental branch that challenged settled assumptions. |
 | **Gemini 4** | Orchestration: task delegation, diff summaries, gate output checks, keeping the write-up honest. |
 
-All generated code is checked by the deterministic gates in `./eval.sh`, and every claim in this
-repository is tiered in `docs/CLAIMS.md`. The app itself calls no model at runtime: rules are
+The agents committed under the entrant's git identity, so `git log` shows one author
+(`kketchup777-cpu`) for all of it. All generated code is checked by the deterministic gates in
+`./eval.sh`, and every claim in this repository is tiered in `docs/CLAIMS.md`. The app itself calls no model at runtime: rules are
 compiled and evaluated in plain TypeScript inside Forge functions, with no external egress (see
 `PRIVACY.md`).
 

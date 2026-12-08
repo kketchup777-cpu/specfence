@@ -1,9 +1,9 @@
 /**
- * Tool schema conformance (R2).
+ * Tool schema conformance.
  *
- * The judge report's R2 finding was concrete: `run-sabotage-check` required a `diff` input that
- * the manifest did not declare, and `verify-change-invariants` told agents to send `approvals`
- * without a field to put it in. A tool whose documented schema cannot satisfy its handler always
+ * The failure this guards against is concrete: a tool whose declared schema cannot satisfy its
+ * own handler. `run-sabotage-check` used to require a `diff` input the manifest did not declare,
+ * and `verify-change-invariants` told agents to send `approvals` without a field to put it in. A tool whose documented schema cannot satisfy its handler always
  * errors, which is worse than a missing tool — it looks broken.
  *
  * These tests read the manifest as the source of truth and call the handlers with *exactly* the
@@ -103,7 +103,7 @@ test('only the receipt tool is declared as a write', () => {
   assert.deepEqual(keys, ['record-verification-receipt', 'seed-demo-workspace']);
 });
 
-test('MCP exposes the read tools but the write tool is a deliberate separate decision', () => {
+test('MCP exposes all four tools, including the one that writes', () => {
   assert.ok(mcpTools.includes('get-decision-context'));
   assert.ok(mcpTools.includes('verify-change-invariants'));
   assert.ok(mcpTools.includes('run-sabotage-check'));
@@ -124,7 +124,7 @@ test('no handler rejects a payload built only from declared inputs', async () =>
   /**
    * The handlers run against a fixture-backed service here, so this exercises the real handler
    * logic — schema handling, error mapping, message shape — rather than the transport. A schema
-   * rejection from a caller who followed the manifest exactly is the defect R2 describes.
+   * rejection from a caller who followed the manifest exactly is the defect described above.
    */
   __setServiceFactoryForTests(async () => fixtureService());
   const context = { accountId: 'test-account', cloudId: 'demo-cloud' };

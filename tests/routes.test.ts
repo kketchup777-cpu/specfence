@@ -226,11 +226,29 @@ test('Confluence is always read as the user, never as the app', () => {
       'Confluence read is app-scoped; it 404s on a site where the app is not a member',
     );
   }
+});
 
-  // Jira *reads* as the app are intentional and supported, so assert they remain rather than let a
-  // blanket rewrite push every call onto user tokens.
-  const gateway = files[0];
-  assert.match(gateway, /asApp\(\)[\s\S]{0,40}'jira'/);
+test('every Jira call that carries a caller-supplied issue key runs as the user', () => {
+  // The app-scoped client can read or comment on *any* issue on the site. That is fine for code
+  // that only ever sees keys Forge handed it, and it is a privilege escalation for the surfaces
+  // whose issue key comes from an agent or an MCP client: `get-decision-context` on an unseen key
+  // would return that issue's summary, status and links, and `record-verification-receipt` would
+  // post a comment onto it. As the user, Jira refuses both.
+  //
+  // So: no `asApp()` product calls at all in the gateway, and no bare app-scoped `requestJira`
+  // in the action handlers.
+  const gateway = code(readFileSync(join(repoRoot, 'src', 'forge', 'atlassian-gateway.ts'), 'utf8'));
+  assert.ok(
+    !/asApp\(\)/.test(gateway),
+    'the gateway must read Jira and Confluence as the calling user, not as the app',
+  );
+
+  const actions = code(readFileSync(join(repoRoot, 'src', 'forge', 'actions.ts'), 'utf8'));
+  assert.ok(
+    !/(?<!asUser\(\)\.)\brequestJira\(/.test(actions),
+    'action handlers take their key from the caller, so they must write as the user',
+  );
+  assert.match(actions, /asUser\(\)\.requestJira\(/);
 });
 
 test('the seeder writes as the installed user, never as the app', () => {

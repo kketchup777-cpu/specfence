@@ -268,7 +268,18 @@ var state = {
   holdingOpen: false,
   showAllEvidence: /* @__PURE__ */ new Set(),
   showCases: false,
-  toast: null
+  toast: null,
+  // The violating sample and the compliant one are mutually exclusive: filling the form with one
+  // and rendering the other's preview would describe a submission the judge is not about to make.
+  sample: null,
+  sampleBusy: false,
+  compliant: null,
+  compliantBusy: false,
+  draftDiff: "",
+  draftRollback: "",
+  draftLinked: "",
+  draftApprovals: "",
+  draftChecklist: {}
 };
 async function boot() {
   try {
@@ -751,6 +762,16 @@ function drawer(panel) {
       state.draftLinked = event.target.value;
     }
   });
+  const approvals = el("input", {
+    class: "sf-input",
+    type: "text",
+    placeholder: (attestations.approvalTeams ?? []).length > 0 ? `Approvals JSON (${(attestations.approvalTeams ?? []).join(", ")})` : "Approvals JSON (only needed when a team owns a rule)",
+    id: "sf-approvals",
+    value: state.draftApprovals ?? "",
+    onInput: (event) => {
+      state.draftApprovals = event.target.value;
+    }
+  });
   const checks = checklistItems.map(
     (item) => el("label", { class: "sf-check" }, [
       el("input", {
@@ -765,6 +786,24 @@ function drawer(panel) {
     ])
   );
   const error = state.drawerError ? el("div", { class: "sf-notice sf-notice-breach" }, [el("span", { text: state.drawerError })]) : null;
+  const compliantPreview = state.compliant ? el("div", { class: "sf-notice sf-sample-preview" }, [
+    el("span", { class: "sf-sample-title", text: "Compliant change loaded" }),
+    el("p", {
+      class: "sf-sample-line",
+      text: `${state.compliant.files.length} file(s), built to satisfy all ${panel.compiled.invariants.length} rule(s).`
+    }),
+    state.compliant.filledForYou.length > 0 ? el("ul", { class: "sf-sample-reasons" }, [
+      el("li", { text: `Filled in for you: ${state.compliant.filledForYou.join("; ")}. You can edit every field before Verify.` }),
+      ...state.compliant.satisfies.slice(0, 4).map((line) => el("li", { text: line }))
+    ]) : null,
+    // The honest bit. If a prerequisite is still open the verdict will be FAIL, and saying so
+    // now is worth more than a PASS claim the next click cannot honour.
+    state.compliant.passesAsIs ? el("p", { class: "sf-sample-line", text: "Every prerequisite is closed, so Verify should return PASS." }) : el("p", { class: "sf-sample-line sf-sample-warn" }, [
+      el("span", {
+        text: "One thing is outside the diff: " + state.compliant.prerequisite.openPrerequisites.map((p) => `${p.key} is '${p.status}' and has to be ${p.requireStatus.join("/")}`).join("; ") + ". Until it is, Verify returns FAIL on that rule and nothing else."
+      })
+    ])
+  ]) : null;
   const samplePreview = state.sample ? el("div", { class: "sf-notice sf-sample-preview" }, [
     el("span", { class: "sf-sample-title", text: "Sample draft loaded" }),
     el("p", {
@@ -782,6 +821,7 @@ function drawer(panel) {
     textarea,
     rollback,
     linked,
+    approvals,
     checklistItems.length > 0 ? el("fieldset", { class: "sf-fieldset" }, [
       el("legend", {}, [
         el("button", {
@@ -798,6 +838,7 @@ function drawer(panel) {
       state.attestationsOpen ? el("div", {}, checks) : null
     ]) : null,
     samplePreview,
+    compliantPreview,
     error,
     // Actions are repeated above the long collapsible section so Verify is never below the fold.
     el("div", { class: "sf-drawer-actions" }, [
@@ -814,6 +855,15 @@ function drawer(panel) {
         disabled: state.sampleBusy,
         text: state.sampleBusy ? "Building draft\u2026" : "Try the sample agent draft",
         onClick: () => loadSampleDraft(panel)
+      }) : null,
+      // The other half of the demo. Without it the only reachable verdict in the UI is FAIL, which
+      // reads as "this gate only says no".
+      panel.compiled.invariants.length > 0 ? el("button", {
+        type: "button",
+        class: "sf-btn",
+        disabled: state.compliantBusy,
+        text: state.compliantBusy ? "Building fix\u2026" : "Try a compliant fix",
+        onClick: () => loadCompliantDraft(panel)
       }) : null
     ])
   ]);
@@ -829,6 +879,7 @@ async function loadSampleDraft(panel) {
       return;
     }
     state.sample = result.draft;
+    state.compliant = null;
     state.draftDiff = result.draft.diff;
     state.draftRollback = "";
     state.draftLinked = "";
@@ -837,6 +888,33 @@ async function loadSampleDraft(panel) {
     state.drawerError = `The sample draft could not be generated: ${error?.message ?? error}`;
   } finally {
     state.sampleBusy = false;
+    render();
+  }
+}
+async function loadCompliantDraft(panel) {
+  state.compliantBusy = true;
+  state.drawerError = null;
+  render();
+  try {
+    const result = await invoke("getCompliantDraft", { issueKey: panel.issueKey });
+    if (!result?.ok || !result.draft) {
+      state.drawerError = result?.message ?? "A compliant change could not be built for this issue.";
+      return;
+    }
+    const draft = result.draft;
+    state.compliant = draft;
+    state.sample = null;
+    state.draftDiff = draft.diff;
+    state.draftRollback = draft.form.rollbackPlan ?? "";
+    state.draftLinked = draft.form.linkedIssues ?? "";
+    state.draftApprovals = draft.form.approvals ?? "";
+    state.draftChecklist = Object.fromEntries(
+      (draft.form.checklist ?? []).map((item) => [item.id, item.checked])
+    );
+  } catch (error) {
+    state.drawerError = `The compliant fix could not be generated: ${error?.message ?? error}`;
+  } finally {
+    state.compliantBusy = false;
     render();
   }
 }
@@ -862,6 +940,7 @@ async function submitDiff(panel) {
       diff,
       rollbackPlan: rollbackPlan || void 0,
       linkedIssues: linked || void 0,
+      approvals: state.draftApprovals || void 0,
       checklist: JSON.stringify(checklist)
     });
     if (result?.ok === false && result.error) {

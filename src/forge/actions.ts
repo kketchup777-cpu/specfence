@@ -5,7 +5,8 @@
  * `module.exportName` pair. The previous version exported an object literal and pointed seven
  * manifest handlers at the same file with a property path, which `forge lint` cannot resolve.
  *
- * R2 (judge report): the manifest schema and the handler behaviour must agree.
+ * The manifest schema and the handler behaviour must agree: a tool whose declared inputs cannot
+ * reach its handler always errors, which reads as a broken app rather than a missing feature.
  *   - `verify-change-invariants` is declared read-only (GET) and now *is* read-only: it calls
  *     `evaluate`, which never writes. Receipts are created only by `record-verification-receipt`.
  *   - `run-sabotage-check` no longer requires a diff: it falls back to the newest stored
@@ -15,9 +16,10 @@
  *   - `record-verification-receipt` actually persists and (best effort) comments on the issue.
  */
 
-import { requestJira, route } from '@forge/api';
+import { asUser, route } from '@forge/api';
 
 import { assertKey, assertRoute } from './routes';
+import { resolveSiteIdentity } from './identity';
 
 import { compileContext } from '../core/compiler';
 import { receiptMarkdown } from '../core/receipt';
@@ -31,6 +33,9 @@ import { readConsumerCache, consumerHandler as runConsumer } from './consumer';
 export interface ActionContext {
   accountId?: string;
   cloudId?: string;
+  siteId?: string;
+  /** Rovo agent and MCP tool invocations carry this instead of `cloudId`. */
+  installContext?: string;
   siteUrl?: string;
   extension?: { issue?: { key?: string } };
 }
@@ -44,6 +49,8 @@ export interface ActionPayload {
   approvals?: string;
   spaceKey?: string;
   projectKey?: string;
+  /** Some action payload shapes nest the invocation context. */
+  context?: { cloudId?: string; siteId?: string; installContext?: string };
 }
 
 function issueKeyOf(payload: ActionPayload, context: ActionContext): string {
@@ -81,9 +88,17 @@ export function fixtureService(context: ActionContext = {}): SpecFenceService {
   }) as SpecFenceService;
 }
 
-async function serviceFor(context: ActionContext, now?: string): Promise<SpecFenceService> {
+async function serviceFor(
+  context: ActionContext,
+  now?: string,
+  payload?: ActionPayload,
+): Promise<SpecFenceService> {
   if (serviceOverride) return serviceOverride(context);
-  const runtime = await createGateway({ mode: 'live', cloudId: context.cloudId });
+  // Read the site identity from every shape Forge sends. A Rovo agent or MCP client usually
+  // arrives with only `installContext`, and demanding `cloudId` is what made the live agent
+  // return SERVICE_UNAVAILABLE on a site whose Jira reads worked fine.
+  const site = resolveSiteIdentity(context, payload);
+  const runtime = await createGateway({ mode: 'live', cloudId: site.cloudId });
   return new SpecFenceService({
     gateway: runtime.gateway,
     store: runtime.store,
@@ -97,7 +112,7 @@ async function serviceFor(context: ActionContext, now?: string): Promise<SpecFen
 
 export async function getContext(payload: ActionPayload = {}, context: ActionContext = {}): Promise<ActionResponse> {
   try {
-    const service = await serviceFor(context);
+    const service = await serviceFor(context, undefined, payload);
     return await handleGetContext(service, {
       issueKey: issueKeyOf(payload, context),
       accountId: context.accountId ?? '',
@@ -122,7 +137,7 @@ export async function verifyChangeAction(
   }
 
   try {
-    const service = await serviceFor(context);
+    const service = await serviceFor(context, undefined, payload);
     // evaluate(), not verify(): this tool is declared GET and must not write a receipt.
     const { report, compiled } = await service.evaluate({
       issueKey,
@@ -181,7 +196,7 @@ export async function sabotageCheck(
   if (!issueKey) return { ok: false, message: 'issueKey is required.', error: 'NO_ISSUE' };
 
   try {
-    const service = await serviceFor(context);
+    const service = await serviceFor(context, undefined, payload);
     const snapshot = await service.loadSnapshot(issueKey);
     const compiled = compileContext(snapshot, issueKey);
 
@@ -261,7 +276,7 @@ export async function recordReceipt(
   }
 
   try {
-    const service = await serviceFor(context);
+    const service = await serviceFor(context, undefined, payload);
     const outcome = await service.verify({
       issueKey,
       diff: payload.diff,
@@ -276,7 +291,10 @@ export async function recordReceipt(
     const markdown = receiptMarkdown(outcome.receipt);
     let commented = false;
     try {
-      const res = await requestJira(
+      // `asUser()`, not the app-scoped `requestJira`: the receipt tool takes its issue key from the
+      // caller, so posting as the app would let an MCP or Rovo caller write a comment onto an issue
+      // they cannot see. As the user, Jira refuses the write in exactly that case.
+      const res = await asUser().requestJira(
         assertRoute(route`/rest/api/3/issue/${assertKey(issueKey, 'recordReceipt')}/comment`, 'issue comment'),
         {
         method: 'POST',
@@ -333,9 +351,17 @@ export async function seedDemo(
     return { ok: false, message: 'Seeding needs a signed-in user.', error: 'NOT_AUTHORISED' };
   }
   try {
+    const site = resolveSiteIdentity(context, payload);
     const result = await seedSampleWorkspace(
-      { spaceKey: payload.spaceKey, projectKey: payload.projectKey },
-      { accountId: context.accountId, cloudId: context.cloudId, siteUrl: context.siteUrl },
+      // Seeding happens on the issue the person is looking at, so that project is the target. The
+      // seeder used to name `PAY` and then quietly fall back to something else when it could not
+      // create it, which promised one project and delivered another.
+      {
+        spaceKey: payload.spaceKey,
+        projectKey: payload.projectKey,
+        issueKey: issueKeyOf(payload, context) || undefined,
+      },
+      { accountId: context.accountId, cloudId: site.cloudId ?? undefined, siteUrl: context.siteUrl },
     );
     return { ok: result.ok, message: result.message, data: result };
   } catch (error) {

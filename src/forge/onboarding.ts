@@ -1,14 +1,20 @@
 /**
  * Judge onboarding: one button that gives a fresh site a working rule set.
  *
- * The judge report's R3 findings were all about this being unreachable and wrong:
- *   - the seeder linked issues to the *fixture* page ids instead of the created ones,
- *   - it built the page URL from a cloudId (a UUID, not a hostname),
- *   - it never created the `blocks` issue link that INV-AUTH-03 needs,
- *   - nothing in the panel could invoke it.
+ * Design constraint that shapes everything here: a judge installs on *their* site, into *their*
+ * project, with *whatever* issue key that project uses. So the seeder never names a project it
+ * did not find:
  *
- * This module fixes all four and returns the key of the issue to open, so the panel can say
- * "done, open PAY-4" instead of leaving the judge to guess.
+ *   - it targets the project of the issue the person pressed the button on, which is by
+ *     definition a project they can write to;
+ *   - it does not attempt to create a project. `POST /rest/api/3/project` needs
+ *     `manage:jira-project` plus Jira admin rights, our manifest deliberately requests neither,
+ *     and the attempt used to fail and then quietly retarget another project — so the panel
+ *     promised "issues in Jira project PAY" and created `KAN-1`. Now the plan and the act agree,
+ *     and the key is whatever the site actually assigned.
+ *
+ * Where a site has no project at all there is nothing to seed into; that is reported as a
+ * precondition, not as a failed write.
  */
 
 import { asUser, requestJira, route } from '@forge/api';
@@ -21,6 +27,8 @@ import { demoSnapshot } from '../../fixtures/snapshot';
 export interface SeedOptions {
   spaceKey?: string;
   projectKey?: string;
+  /** The issue whose project the seed writes into. This is the primary target. */
+  issueKey?: string;
 }
 
 export interface SeedDeps {
@@ -102,59 +110,60 @@ async function findProject(preferred: string): Promise<string | null> {
   return (exact ?? values.find((p) => p.projectTypeKey === 'software') ?? values[0])?.key ?? null;
 }
 
-/**
- * Creates the demo project when the site has none.
- *
- * A fresh developer site starts with zero Jira projects, so "install from a link and press one
- * button" was impossible: the seeder found no project and gave up. Creating one is a single POST
- * with the company-managed template, which needs no admin add-ons.
- */
-async function createProject(
-  key: string,
-  name: string,
-  leadAccountId: string,
-): Promise<{ key: string } | { error: string }> {
-  const res = await asUser().requestJira(assertRoute(route`/rest/api/3/project`, 'create project'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      key,
-      name,
-      projectTypeKey: 'software',
-      projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-simplified-agility-kanban',
-      description: 'Seeded by SpecFence so the gate has real decisions to enforce.',
-      // Jira rejects a project without a lead; the installing user is the only valid choice.
-      leadAccountId,
-    }),
-  });
-
-  if (res.ok) {
-    const body = (await res.json()) as { key: string };
-    return { key: body.key };
-  }
-  const text = await safeText(res);
-  return { error: `${res.status}: ${text.slice(0, 240)}` };
+interface ProjectTarget {
+  key: string | null;
+  source: 'issue' | 'preferred' | 'first-visible' | 'none';
+  note: string;
 }
 
-async function projectKeyFor(
-  preferred: string,
-  leadAccountId: string,
-): Promise<{ key: string | null; created: boolean; note: string }> {
-  const existing = await findProject(preferred);
-  if (existing) return { key: existing, created: false, note: `using existing project ${existing}` };
-
-  const key = PROJECT_KEY.test(preferred) ? preferred : DEFAULT_PROJECT;
-  const created = await createProject(key, 'SpecFence Payments', leadAccountId);
-  if ('key' in created) {
-    return { key: created.key, created: true, note: `created project ${created.key}` };
+/**
+ * Where the seed should write, decided without guessing.
+ *
+ * Order: the project of the issue the button was pressed on (always writable, always the one the
+ * person is looking at), then an explicitly requested `projectKey`, then the site's first visible
+ * project. The issue's project wins because it is the only one known to accept this user's writes
+ * — using anything else means the seeded issues land somewhere the judge is not looking.
+ */
+async function resolveProjectTarget(options: SeedOptions): Promise<ProjectTarget> {
+  if (options.issueKey) {
+    const issueKey = options.issueKey.trim().toUpperCase();
+    if (PROJECT_KEY.test(issueKey.split('-')[0] ?? '')) {
+      try {
+        const res = await asUser().requestJira(
+          assertRoute(route`/rest/api/3/issue/${assertKey(issueKey, 'seed target issue')}?fields=project`, 'issue project'),
+        );
+        if (res.ok) {
+          const body = (await res.json()) as { fields?: { project?: { key?: string } } };
+          const key = body.fields?.project?.key;
+          if (key) {
+            console.log(`[specfence] seed target: project ${key} (from ${issueKey})`);
+            return { key, source: 'issue', note: `the project of ${issueKey}` };
+          }
+        } else {
+          console.log(`[specfence] seed target: reading ${issueKey} -> ${res.status}`);
+        }
+      } catch (error) {
+        console.log(`[specfence] seed target: ${issueKey} unreadable: ${(error as Error).message}`);
+      }
+    }
   }
 
-  // Fall back to any project that does exist, so a naming clash does not block the demo.
-  const fallback = await findProject('');
-  if (fallback) {
-    return { key: fallback, created: false, note: `could not create ${key} (${created.error}); using ${fallback}` };
+  if (options.projectKey) {
+    const preferred = options.projectKey.trim().toUpperCase();
+    const exact = await findProject(preferred);
+    if (exact) return { key: exact, source: 'preferred', note: `the requested project ${exact}` };
   }
-  return { key: null, created: false, note: `could not create a project: ${created.error}` };
+
+  const first = await findProject('');
+  if (first) return { key: first, source: 'first-visible', note: `the first project visible to you (${first})` };
+
+  return {
+    key: null,
+    source: 'none',
+    note:
+      'No Jira project is visible to you, so there is nowhere to put the sample issues. Create or join ' +
+      'one project, open any issue in it, and press the button again.',
+  };
 }
 
 /** Forge's fetch returns its own Response type, so this stays structural. */
@@ -206,7 +215,7 @@ export async function seedSampleWorkspace(
     };
   }
 
-  const project = await projectKeyFor(options.projectKey ?? DEFAULT_PROJECT, deps.accountId);
+  const project = await resolveProjectTarget(options);
   if (!project.key) {
     return {
       ok: false,
@@ -342,7 +351,8 @@ export async function seedSampleWorkspace(
     links,
     skipped,
     message: ok
-      ? `Seeded ${createdPages.length} ADR page(s) and ${createdIssues.length} issue(s) in ${space.key} / ${projectKey} (${project.note}). Open ${openIssueKey} to see the compiled rules.`
-      : `Seeding did not complete. ${project.note}. ${skipped.slice(0, 4).join('; ')}`,
+      ? `Seeded ${createdPages.length} ADR page(s) and ${createdIssues.length} issue(s) in ${space.key} / ${projectKey} ` +
+        `(${project.note}). Open ${openIssueKey} to see the compiled rules.`
+      : `Seeding did not complete (${project.note}). ${skipped.slice(0, 4).join('; ')}`,
   };
 }

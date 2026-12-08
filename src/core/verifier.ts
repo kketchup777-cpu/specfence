@@ -61,6 +61,25 @@ function issueStatus(ctx: EvalContext, issueKey: string): string | undefined {
   return ctx.snapshot.jira.issues.find((i) => i.key === issueKey)?.status;
 }
 
+/**
+ * The portable "is this ticket finished?" fact.
+ *
+ * A prerequisite rule that matches status *names* only works on an English, unmodified workflow:
+ * a Swedish site says "Klar", a team can rename "Done" to "Shipped", and both are still
+ * `statusCategory.key === 'done'`. `undefined` means the context genuinely does not know, which
+ * must not be read as "done".
+ */
+function issueIsDone(ctx: EvalContext, issueKey: string, allowed: string[]): boolean {
+  const override = ctx.overrides.issueStatus?.find((i) => i.issueKey === issueKey);
+  const issue = ctx.snapshot.jira.issues.find((i) => i.key === issueKey);
+  const status = override?.status ?? issue?.status;
+  if (status === undefined) return false;
+  if (allowed.includes(status)) return true;
+  // An override replaces the status outright, so it also replaces the category: a test that
+  // reopens a prerequisite must not be rescued by the snapshot's stale `done`.
+  return override ? false : issue?.statusCategory === 'done';
+}
+
 function goalStatus(ctx: EvalContext, goalId: string): string | undefined {
   const override = ctx.overrides.goalStatus?.find((g) => g.goalId === goalId);
   if (override) return override.status;
@@ -156,11 +175,12 @@ function evalRequiredLink(inv: Invariant, ctx: EvalContext) {
   const declared = ctx.proposal.linkedIssues.includes(spec.issueKey);
   const status = issueStatus(ctx, spec.issueKey);
   const allowed = spec.requireStatus ?? ['Done', 'Closed', 'Resolved'];
-  const statusOk = status !== undefined && allowed.includes(status);
+  const statusOk = issueIsDone(ctx, spec.issueKey, allowed);
 
   if (!statusOk) {
     return fail(
-      `Prerequisite ${spec.issueKey} is '${status ?? 'unknown'}'; requires one of ${allowed.join(', ')}.`,
+      `Prerequisite ${spec.issueKey} is '${status ?? 'unknown'}'; requires one of ${allowed.join(', ')} ` +
+        'or any status in Jira\'s Done category.',
       [`prerequisite: ${spec.issueKey}`, `status: ${status ?? 'unknown'}`],
     );
   }
@@ -170,9 +190,10 @@ function evalRequiredLink(inv: Invariant, ctx: EvalContext) {
       [`expected link: ${target} -> ${spec.issueKey}`, `proposal.linkedIssues: ${ctx.proposal.linkedIssues.join(', ') || '(none)'}`],
     );
   }
-  return pass(`Prerequisite ${spec.issueKey} is '${status}' and declared on ${target}.`, [
-    `${target} -> ${spec.issueKey} (${status})`,
-  ]);
+  return pass(
+    `Prerequisite ${spec.issueKey} is '${status}' and declared on ${target}.`,
+    [`${target} -> ${spec.issueKey} (${status})`],
+  );
 }
 
 function evalDocFreshness(inv: Invariant, ctx: EvalContext) {

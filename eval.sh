@@ -17,11 +17,13 @@ cd "$(dirname "$0")" || exit 2
 
 PASS=0
 FAIL=0
+SKIP=0
 GATE_NAMES=()
 GATE_RESULTS=()
 
 green() { printf '\033[32m%s\033[0m' "$1"; }
 red() { printf '\033[31m%s\033[0m' "$1"; }
+yellow() { printf '\033[33m%s\033[0m' "$1"; }
 dim() { printf '\033[2m%s\033[0m' "$1"; }
 
 gate() {
@@ -33,6 +35,18 @@ gate() {
   started=$(date +%s%N)
   if output=$("$@" 2>&1); then
     local elapsed=$(( ($(date +%s%N) - started) / 1000000 ))
+    # A gate that could not run is not a gate that passed. Three gates are optional by design
+    # (real `forge lint`, strict tsc, and the headless layout render each need a tool the machine
+    # may not have), and printing them green made `19/19` overstate what the run proved — a fresh
+    # clone without playwright-core showed a phone-width check that never rendered anything.
+    if printf '%s' "$output" | grep -q '^SKIP:'; then
+      printf '%s %s\n' "$(yellow 'SKIP')" "$(dim "${elapsed}ms")"
+      printf '%s\n' "$output" | grep '^SKIP:' | sed 's/^/      /' | head -3
+      SKIP=$((SKIP + 1))
+      GATE_NAMES+=("$name")
+      GATE_RESULTS+=("skip")
+      return 0
+    fi
     printf '%s %s\n' "$(green 'PASS')" "$(dim "${elapsed}ms")"
     PASS=$((PASS + 1))
     GATE_NAMES+=("$name")
@@ -101,7 +115,14 @@ gate "dependencies allow-listed with licences recorded" node --no-deprecation --
 TOTAL=$((PASS + FAIL))
 printf '\n%s\n' "$(dim '────────────────────────────────────────────────────────────')"
 if [ "$FAIL" -eq 0 ]; then
-  printf '  %s  %d/%d gates passed\n' "$(green 'EVAL PASS')" "$PASS" "$TOTAL"
+  if [ "$SKIP" -gt 0 ]; then
+    # The denominator counts every gate, but the skipped ones are named, so "17/19" cannot be
+    # mistaken for "17 checks passed and 2 silently vanished".
+    printf '  %s  %d/%d gates passed, %s\n' "$(green 'EVAL PASS')" "$PASS" "$TOTAL" "$(yellow "$SKIP skipped")"
+    printf '  %s\n' "$(dim 'skipped gates need an optional tool; install it to prove them, as the claims ledger requires')"
+  else
+    printf '  %s  %d/%d gates passed\n' "$(green 'EVAL PASS')" "$PASS" "$TOTAL"
+  fi
   printf '  %s\n' "$(dim "sabotage detection 100% · false passes 0 · offline · $(node -v)")"
   printf '\n'
   exit 0

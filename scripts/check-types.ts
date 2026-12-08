@@ -1,9 +1,10 @@
 /**
  * Optional type check.
  *
- * The repo deliberately has zero dependencies, so `tsc` is not vendored. When a TypeScript
- * compiler is available (locally or in CI) this runs a full strict type check; otherwise it
- * reports that the check was skipped rather than pretending it passed.
+ * `typescript` is a declared devDependency, so `tsc` is normally present and this gate runs for
+ * real. When it is genuinely unavailable (a stripped install) the gate prints `SKIP:` and
+ * `eval.sh` counts that as skipped rather than as a pass, because an unrun type check is not
+ * evidence of type safety.
  *
  * Native Node type stripping only erases annotations — it does not check them — so this is the
  * only thing that catches a genuine type error before Forge's bundler does.

@@ -35,6 +35,7 @@ import { SpecFenceService } from '../src/forge/service';
 import { panelFor, emptyPanel } from '../src/forge/panel';
 import { attestationsRequired } from '../src/forge/service';
 import { buildSeedPlan } from '../src/forge/seed';
+import { buildCompliantDraft, buildSampleDraft } from '../src/core/sample-draft';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const uiDir = join(repoRoot, 'demo', 'ui');
@@ -58,6 +59,8 @@ interface Submission {
   report: VerificationReport;
   proposal: ChangeProposal;
   submittedAt: string;
+  /** Set for submissions verified in this session; the seeded ones derive it from the report. */
+  hash?: string;
 }
 
 /**
@@ -78,7 +81,7 @@ function buildSession() {
     defaultSubmission: string;
   };
 
-  return { service, workspace };
+  return { service, workspace, live: [] as Submission[] };
 }
 
 function readFileSyncUtf8(path: string): string {
@@ -90,7 +93,8 @@ function readFileSyncUtf8(path: string): string {
 
 function submissionsFor(issueKey: string): Submission[] {
   const { workspace } = session;
-  return workspace.submissions
+  // Newest first: submissions verified in this browser session outrank the seeded ones.
+  return [...session.live, ...workspace.submissions]
     .filter(() => issueKey === workspace.issueKey)
     .map((s) => ({
       receiptId: s.receiptId,
@@ -149,7 +153,7 @@ function getPanel(payload: Record<string, unknown>) {
     receiptId: s.receiptId,
     verdict: s.report.verdict,
     evaluatedAt: s.submittedAt,
-    hash: buildReceipt(s.report, null).hash,
+    hash: s.hash ?? buildReceipt(s.report, null).hash,
     previousHash: null,
   }));
 
@@ -228,11 +232,26 @@ function verifyDiff(payload: Record<string, unknown>) {
   });
 
   const report = verifyChange(compiled, parsed, demoSnapshot, { now: demoSnapshot.now });
+
+  // Remember it, so the panel redraws the fence from this submission instead of resetting to the
+  // seeded one. The real resolver writes a receipt and reloads; a demo that answered with a
+  // verdict and then kept showing the old one would be the same lie in a smaller place.
+  const receiptId = `demo-r${session.live.length + 90}`;
+  const receipt = buildReceipt(report, null, receiptId);
+  session.live.unshift({
+    receiptId,
+    author: 'demo-user',
+    report,
+    proposal: parsed,
+    submittedAt: demoSnapshot.now,
+    hash: receipt.hash,
+  });
+
   return {
     ok: report.verdict !== 'FAIL',
     verdict: report.verdict,
     counts: report.counts,
-    receiptId: 'demo-r1',
+    receiptId,
     invariantSetHash: report.invariantSetHash,
     checks: report.checks,
     warnings: report.warnings,
@@ -293,6 +312,20 @@ const SHIMS: Record<string, (payload: Record<string, unknown>) => unknown> = {
   getMode: () => ({ mode: 'sample' }),
   getSampleDiff: (payload) => {
       return { diff: payload.kind === 'clean' ? baselineDiff : badDiff };
+  },
+  // The demo panel has to offer the same two buttons as the real one, or the offline review shows a
+  // product that does not exist. Both are generated from the compiled rules, exactly as on a site.
+  getSampleDraft: (payload) => {
+    const issueKey = String(payload.issueKey ?? 'PAY-4');
+    const compiled = compileContext(demoSnapshot, issueKey);
+    const draft = buildSampleDraft(compiled, demoSnapshot, issueKey, demoSnapshot.now);
+    return draft ? { ok: true, draft } : { ok: false, message: 'No violation is expressible here.' };
+  },
+  getCompliantDraft: (payload) => {
+    const issueKey = String(payload.issueKey ?? 'PAY-4');
+    const compiled = compileContext(demoSnapshot, issueKey);
+    const draft = buildCompliantDraft(compiled, demoSnapshot, issueKey, demoSnapshot.now);
+    return draft ? { ok: true, draft } : { ok: false, message: 'No compliant change could be built.' };
   },
 };
 

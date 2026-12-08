@@ -6,7 +6,7 @@
  * context for the affected issues is stale, and it recomputes the *deterministic* part of the
  * fingerprint that does not need a user. It never claims to have refreshed goal data.
  *
- * The judge report (R5) also caught the old signature: Forge passes `(event, context)`, not
+ * The old signature was wrong too: Forge passes `(event, context)`, not
  * `(event, cache)`. The cache is injected here instead, so the handler signature matches Forge
  * and the storage dependency stays swappable in tests.
  */

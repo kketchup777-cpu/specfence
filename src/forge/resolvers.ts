@@ -5,7 +5,7 @@
  * Resolver keys: `getPanel`, `verifyDiff`, `runDrill`, `seedSample`, `setMode`, `getMode`,
  * `getPageRules`.
  *
- * Two rules this file enforces, because getting them wrong is what the judge report caught:
+ * Two rules this file enforces, both learned from shipped defects:
  *
  *   1. The author of a submission is `context.accountId`, never an input field.
  *   2. There is no silent fallback to fixture data. If live compilation fails, the resolver
@@ -22,12 +22,13 @@ import { kvs } from '@forge/kvs';
 
 import { compileContext } from '../core/compiler';
 import { baselineOverrides, baselineProvenance, syntheticBaseline } from '../core/baseline';
-import { buildSampleDraft } from '../core/sample-draft';
+import { buildCompliantDraft, buildSampleDraft } from '../core/sample-draft';
 import { runSabotage } from '../core/sabotage';
 import { verifyChange } from '../core/verifier';
 import type { CompileResult, SabotageReport, SiteSnapshot } from '../core/types';
 
 import { createGateway } from './runtime';
+import { resolveSiteIdentity } from './identity';
 import { SpecFenceService, attestationsRequired } from './service';
 import { emptyPanel, panelFor, type PanelPayload } from './panel';
 import { seedSampleWorkspace } from './onboarding';
@@ -41,6 +42,7 @@ import type { ContextGateway } from './gateway';
 export interface ResolverContext {
   accountId?: string;
   cloudId?: string;
+  siteId?: string;
   siteUrl?: string;
   extension?: { issue?: { key?: string }; content?: { id?: string } };
   installContext?: string;
@@ -100,9 +102,12 @@ export function fixtureBundle(now = '2026-12-08T14:00:00.000Z'): Bundle {
 async function bundleFor(context: ResolverContext): Promise<Bundle> {
   if (bundleOverride) return bundleOverride(context);
 
-  const cloudId = context.cloudId ?? '';
-  const mode = cloudId ? await readMode(cloudId) : 'live';
-  const runtime = await createGateway({ mode, cloudId });
+  const site = resolveSiteIdentity(context);
+  // A UI resolver always carries a cloudId, so the sample/live setting is always addressable here.
+  // The identity helper is used anyway so the panel and the Rovo/MCP path agree on what "the site"
+  // means, and so an unusual invocation shape cannot silently drop into the wrong mode.
+  const mode = site.cloudId ? await readMode(site.cloudId) : 'live';
+  const runtime = await createGateway({ mode, cloudId: site.cloudId });
   const service = new SpecFenceService({
     gateway: runtime.gateway,
     store: runtime.store,
@@ -264,13 +269,16 @@ function describeSeedPlan(issueKey: string): {
   links: number;
 } {
   const plan = buildSeedPlan(demoSnapshot);
-  void issueKey;
   return {
     // `null`, not the fixture's 'PAY': the seeder prefers a space named DEMO, then takes whichever
     // space the site has. Claiming a specific key here would be a guess printed as a fact — the
     // first version of this line said "Confluence space PAY" on a site whose space is MFS.
     spaceKey: null,
-    projectKey: plan.issues.find((i) => i.key.startsWith('PAY-'))?.key.split('-')[0] ?? 'PAY',
+    // The project the person is already looking at, because that is the one the seeder writes
+    // into. Before this, the panel promised "issues in Jira project PAY" and the seeder — which
+    // cannot create a project without `manage:jira-project` — quietly retargeted the site's own
+    // project, so the sentence described a write that never happened.
+    projectKey: issueKey.split('-')[0] || 'the current issue\'s project',
     pages: plan.pages.length,
     issues: plan.issues.length,
     links: plan.issues.reduce((total, issue) => total + issue.remoteLinks.length + issue.links.length, 0),
@@ -405,11 +413,48 @@ async function getSampleDraft(
 }
 
 /* ------------------------------------------------------------------ */
+/* getCompliantDraft                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The change behind "Try a compliant fix".
+ *
+ * The seeded workspace reaches FAIL in one click and the self-test proves the verifier is not a
+ * rubber stamp. Neither answers the question a judge asks next: does anything ever pass? This is
+ * that answer, and it is built from *their* rule set rather than a hardcoded diff.
+ *
+ * `passesAsIs` is computed from live statuses: when a prerequisite is still open, the panel says
+ * which one and what would satisfy it, instead of promising a PASS the next click cannot deliver.
+ */
+async function getCompliantDraft(
+  payload: { issueKey?: string },
+  context: ResolverContext,
+): Promise<{ ok: boolean; draft?: ReturnType<typeof buildCompliantDraft>; message?: string }> {
+  const issueKey = issueKeyFrom(payload, context);
+  if (!issueKey) return { ok: false, message: 'No issue key supplied.' };
+
+  const { gateway } = await bundleFor(context);
+  const snapshot = await gateway.loadSnapshot(issueKey);
+  const compiled = compileContext(snapshot, issueKey);
+
+  if (compiled.invariants.length === 0) {
+    return {
+      ok: false,
+      message: `No rules govern ${issueKey}, so there is nothing for a compliant change to satisfy.`,
+    };
+  }
+
+  const draft = buildCompliantDraft(compiled, snapshot, issueKey, new Date().toISOString());
+  if (!draft) return { ok: false, message: `No compliant change could be built for ${issueKey}.` };
+  return { ok: true, draft };
+}
+
+/* ------------------------------------------------------------------ */
 /* seedSample / setMode / getMode                                      */
 /* ------------------------------------------------------------------ */
 
 async function seedSample(
-  payload: { spaceKey?: string; projectKey?: string },
+  payload: { issueKey?: string; spaceKey?: string; projectKey?: string },
   context: ResolverContext,
 ): Promise<unknown> {
   if (!context.accountId) {
@@ -417,8 +462,18 @@ async function seedSample(
   }
   try {
     return await seedSampleWorkspace(
-      { spaceKey: payload.spaceKey, projectKey: payload.projectKey },
-      { accountId: context.accountId, cloudId: context.cloudId, siteUrl: context.siteUrl },
+      {
+        spaceKey: payload.spaceKey,
+        projectKey: payload.projectKey,
+        // The panel's own issue is the only project guaranteed writable for this person, and it is
+        // already open in front of them.
+        issueKey: issueKeyFrom(payload, context) ?? undefined,
+      },
+      {
+        accountId: context.accountId,
+        cloudId: resolveSiteIdentity(context).cloudId ?? undefined,
+        siteUrl: context.siteUrl,
+      },
     );
   } catch (error) {
     return { ok: false, error: 'SEED_FAILED', message: (error as Error).message };
@@ -531,6 +586,9 @@ resolver.define('verifyDiff', ({ payload, context }) =>
 );
 resolver.define('getSampleDraft', ({ payload, context }) =>
   getSampleDraft((payload ?? {}) as never, context as ResolverContext),
+);
+resolver.define('getCompliantDraft', ({ payload, context }) =>
+  getCompliantDraft((payload ?? {}) as never, context as ResolverContext),
 );
 resolver.define('runDrill', ({ payload, context }) =>
   runDrill((payload ?? {}) as never, context as ResolverContext),

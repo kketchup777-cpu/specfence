@@ -381,6 +381,14 @@ export interface JiraIssue {
   summary: string;
   issueType: string;
   status: string;
+  /**
+   * Jira's `statusCategory.key`: `new`, `indeterminate` or `done`.
+   *
+   * Status *names* are localised and editable ("Klar", "Shipped", "Fertig"), so a rule that
+   * matches names only works on one board's vocabulary. The category is the portable fact, and
+   * it is what `required-link` checks alongside the declared names.
+   */
+  statusCategory?: string | null;
   projectKey: string;
   adrPageIds: string[];
   links: { type: string; key: string }[];

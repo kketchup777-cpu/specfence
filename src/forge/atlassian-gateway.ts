@@ -11,7 +11,12 @@
  * "Disallowing path manipulation attempt". So every request is built inline from a literal
  * skeleton, with only ids and keys interpolated, and every call site is checked by `assertRoute`.
  *
- * Corrections from the judge report (R5), each of which made a claim untestable:
+ * Authorisation model: every call that carries a caller's issue key runs `asUser()`, including
+ * the ones a Rovo agent or an MCP client can drive with an arbitrary key. Product REST does not
+ * let an app read an issue its caller cannot see, so a tool caller cannot probe or comment on
+ * issues outside their own permissions.
+ *
+ * Four corrections here each fixed a claim that could not have been true otherwise:
  *   1. `requestJira`/`requestConfluence` receive route objects, never strings.
  *   2. Teamwork Graph must be called as a **user**, not as the app, and returns Relay-style
  *      `edges { node { … } }`, not a flat object.
@@ -38,8 +43,16 @@ import type {
 
 export { assertKey } from './routes';
 
+/**
+ * The subset of `@forge/api` this gateway is allowed to touch.
+ *
+ * `asApp()` is deliberately absent. Every key this gateway receives can come from a Rovo agent or
+ * an MCP client, so an app-scoped client would be a privilege escalation waiting to be typed: an
+ * app token reads and comments on any issue on the site, while a user token is bounded by that
+ * person's Jira permissions. Leaving the method off the interface makes the escalation a compile
+ * error rather than a review comment.
+ */
 export interface ForgeApiLike {
-  asApp(): ForgeClient;
   asUser(): ForgeClient;
 }
 
@@ -143,13 +156,16 @@ export class AtlassianGateway implements ContextGateway {
   async loadIssue(issueKey: string): Promise<JiraIssue> {
     assertKey(issueKey, 'loadIssue');
     // Literal skeleton; only the issue key is interpolated.
-    const target = route`/rest/api/3/issue/${issueKey}?fields=summary,status,labels,issuetype,project,issuelinks`;
-    const raw = (await this.fetchJson(this.api.asApp(), 'jira', target)) as {
+    const target = route`/rest/api/3/issue/${issueKey}?fields=summary,status,statusCategory,labels,issuetype,project,issuelinks`;
+    // `asUser()`: the key can come from a Rovo/MCP caller, so the read must be bounded by the
+    // caller's own Jira permissions. Reading as the app here would let a tool caller probe any
+    // issue on the site.
+    const raw = (await this.fetchJson(this.api.asUser(), 'jira', target)) as {
       key: string;
       id: string;
       fields: {
         summary: string;
-        status: { name: string };
+        status: { name: string; statusCategory?: { key?: string } };
         labels: string[];
         issuetype: { name: string };
         project: { key: string };
@@ -174,6 +190,11 @@ export class AtlassianGateway implements ContextGateway {
       summary: raw.fields.summary,
       issueType: raw.fields.issuetype.name,
       status: raw.fields.status.name,
+      // `statusCategory.key` is `new | indeterminate | done`. The verdict has to use it because
+      // status *names* are localised and editable: a Swedish board says "Klar", a team can rename
+      // "Done" to "Shipped", and both are `done`. Matching names alone made the prerequisite rule
+      // unusable outside an English, unmodified workflow.
+      statusCategory: raw.fields.status.statusCategory?.key ?? null,
       projectKey: raw.fields.project.key,
       adrPageIds: await this.loadRemotePageIds(issueKey),
       links,
@@ -186,7 +207,8 @@ export class AtlassianGateway implements ContextGateway {
     try {
       assertKey(issueKey, 'loadRemotePageIds');
       const target = route`/rest/api/3/issue/${issueKey}/remotelink`;
-      const remote = (await this.fetchJson(this.api.asApp(), 'jira', target)) as {
+      // `asUser()` for the same reason as the issue read.
+      const remote = (await this.fetchJson(this.api.asUser(), 'jira', target)) as {
         object?: { url?: string };
       }[];
       const ids: string[] = [];
@@ -257,9 +279,19 @@ export class AtlassianGateway implements ContextGateway {
   /**
    * Probe once per gateway instance. A failed probe is recorded so the compiler can emit a
    * `TWG_UNAVAILABLE` diagnostic instead of concluding "this issue has no goals".
+   *
+   * When the invocation carried no site id at all, the probe is skipped and recorded as
+   * unavailable with that reason: Teamwork Graph is the one surface that needs the id, and a Rovo
+   * or MCP call must still answer from Jira and Confluence rather than fail outright.
    */
   async probeTeamworkGraph(): Promise<boolean> {
     if (this.twgStatus !== 'unknown') return this.twgStatus === 'ok';
+    if (!this.config.cloudId) {
+      this.twgStatus = 'unavailable';
+      this.twgError = 'cloudId not provided in action context';
+      console.log('[specfence] twg skipped -> no site id on this invocation');
+      return false;
+    }
     try {
       const res = await this.api.asUser().requestTeamworkGraph(TWG_QUERIES.echo, {});
       const ok = res.ok !== false;
@@ -349,12 +381,18 @@ export class AtlassianGateway implements ContextGateway {
 
     const loadNotes: SiteSnapshot['loadNotes'] = [];
     if (!this.teamworkGraphAvailable) {
+      // Two different problems wearing the same code, so they must not share a message: a missing
+      // site id is not a missing scope, and telling a Rovo user to "ask an org admin to grant
+      // read:graph:*" would send them after a permission that is already granted.
+      const missingSiteId = !this.config.cloudId;
       loadNotes.push({
         code: 'TWG_UNAVAILABLE',
-        message:
-          `Teamwork Graph returned no data (${this.teamworkGraphError ?? 'unknown reason'}). ` +
-          'Goal and team rules were not compiled, so this verdict does not cover them. ' +
-          'This needs an organization admin to grant the read:graph:* scopes.',
+        message: missingSiteId
+          ? 'Teamwork Graph was not queried because this invocation carried no site id, so goal ' +
+            'and team rules are not part of this verdict. Jira and Confluence rules are unaffected.'
+          : `Teamwork Graph returned no data (${this.teamworkGraphError ?? 'unknown reason'}). ` +
+            'Goal and team rules were not compiled, so this verdict does not cover them. ' +
+            'This needs an organization admin to grant the read:graph:* scopes.',
         where: `twg:${issueKey}`,
       });
     } else if (twg.goals.length === 0) {
@@ -402,7 +440,8 @@ export class AtlassianGateway implements ContextGateway {
     for (const label of adrLabelsFor(page, this.config.now)) {
       const target = route`/rest/api/3/search/jql?${label.query}`;
       try {
-        const found = (await this.fetchJson(this.api.asApp(), 'jira', target)) as {
+        // `asUser()`: a JQL search returns whole issues, so it must be scoped to the viewer.
+        const found = (await this.fetchJson(this.api.asUser(), 'jira', target)) as {
           issues?: { key: string }[];
         };
         for (const issue of found.issues ?? []) candidateKeys.add(issue.key);

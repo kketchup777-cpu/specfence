@@ -111,6 +111,32 @@ test('required-link fails when the prerequisite is reopened', () => {
   assert.match(result.reason, /In Progress/);
 });
 
+test('required-link accepts any status in Jira\'s Done category, not just English names', () => {
+  // A localised or renamed workflow says "Klar", "Fertig" or "Shipped" and is still finished. The
+  // rule used to match status *names* only, which made it unusable outside an unmodified English
+  // board: the prerequisite was genuinely closed and the gate still failed the change.
+  const renamed = clone(demoSnapshot);
+  const prerequisite = renamed.jira.issues.find((i) => i.key === 'PAY-91');
+  assert.ok(prerequisite);
+  prerequisite.status = 'Klar';
+  prerequisite.statusCategory = 'done';
+
+  const report = verifyChange(compiledFor(), goodProposal(), renamed, { now: NOW });
+  const result = check(report, 'INV-AUTH-03');
+  assert.equal(result.verdict, 'pass');
+  assert.match(result.reason, /Klar/);
+});
+
+test('a Done-category override still replaces the snapshot\'s category', () => {
+  // The counter-case: reopening a prerequisite must fail even though the snapshot says `done`,
+  // or a sabotage case that reopens it would be silently rescued by stale context.
+  const report = verifyChange(compiledFor(), goodProposal(), demoSnapshot, {
+    now: NOW,
+    overrides: { issueStatus: [{ issueKey: 'PAY-91', status: 'Klar' }] },
+  });
+  assert.equal(check(report, 'INV-AUTH-03').verdict, 'fail');
+});
+
 test('required-link fails when the link is not declared, even if the ticket is closed', () => {
   const proposal = goodProposal();
   proposal.linkedIssues = [];

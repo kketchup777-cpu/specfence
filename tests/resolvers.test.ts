@@ -1,5 +1,5 @@
 /**
- * Resolver contract tests (R1, R4, R8).
+ * Resolver contract tests.
  *
  * These exercise the resolver *handlers* directly — not a copy of their logic — so a change that
  * breaks the panel, the byline or the drill fails here before it reaches a site. The previous
@@ -55,7 +55,17 @@ test.after(() => {
 /* ------------------------------ registration ------------------------------ */
 
 test('every resolver the panel and byline call is registered', () => {
-  for (const key of ['getPanel', 'verifyDiff', 'runDrill', 'seedSample', 'setMode', 'getMode', 'getPageRules']) {
+  for (const key of [
+    'getPanel',
+    'verifyDiff',
+    'runDrill',
+    'getSampleDraft',
+    'getCompliantDraft',
+    'seedSample',
+    'setMode',
+    'getMode',
+    'getPageRules',
+  ]) {
     assert.ok(internals.getFunction(key), `missing resolver: ${key}`);
   }
 });

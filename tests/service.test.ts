@@ -1,9 +1,9 @@
 /**
  * Service tests — the code path shared by the panel, Rovo actions and MCP tools.
  *
- * These were rewritten after R1/R2/R4 because the store gained two responsibilities (receipt +
- * report), and because R2's whole point is that the manifest schema and the handler behaviour
- * must agree. Anything asserted here is asserted against the same functions the resolvers call.
+ * The store gained two responsibilities (receipt + report), and the manifest schema and the
+ * handler behaviour have to agree; both are asserted here, against the same functions the
+ * resolvers call.
  */
 
 import { test } from 'node:test';

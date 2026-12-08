@@ -12,16 +12,17 @@ Declared in `manifest.yml` and granted at install time. Nothing outside this lis
 
 | Scope | Why |
 | --- | --- |
-| `read:jira-work`, `write:jira-work` | Read the issue, its links and its fields; write the demo workspace's issues and links when a reviewer presses **Load sample workspace**. |
+| `read:jira-work`, `write:jira-work` | Read the issue, its links and its fields; write the demo workspace's issues, links and receipt comments when a reviewer presses **Load sample workspace** or verifies a change. |
 | `read:page:confluence`, `read:space:confluence`, `read:confluence-content.summary` | Read the ADR pages and checklists a rule comes from. |
 | `write:page:confluence` | Create the three sample ADR pages when **Load sample workspace** is pressed. |
 | `read:graph:*` (issue, project, page, goal, team, user) | Curated Teamwork Graph reads, used to attribute goal and team context. Never raw Cypher. |
 | `storage:app` | Forge-hosted key-value storage, scoped to this app's installation on the site. |
 
-Jira reads and issue searches run as the app installation (`asApp()`), so they see exactly what
-the granted scopes allow. Confluence page reads and Teamwork Graph queries run as the user who
-triggered them (`asUser()`), so Atlassian's own permissions apply to those. SpecFence never asks
-for more than the surface it is invoked from.
+Every read and write runs as the user who triggered it (`asUser()`), so Atlassian's own permissions
+bound what the app can read and where it can write. That matters most on the agent surfaces: a Rovo agent or an MCP client
+can pass any issue key, and the app must not be able to use that key to read an issue the caller
+cannot see, or to comment on it. Running as the user makes the product's own authorisation the
+only authorisation, and the gateway does not hold an app-scoped client at all.
 
 ## What the app stores
 
@@ -99,7 +100,8 @@ issues removes it.
 | Where is data processed? | On Atlassian's Forge platform, in Atlassian's cloud, inside the customer's own site. |
 | Is there an external SpecFence service? | No. |
 | Are there external LLM/API calls? | No. |
-| Is any data sent to the developer? | No. |
+| Is any data copied to a SpecFence service? | No. |
+| Can the developer see anything? | Only what Atlassian's platform shows app developers: `forge logs` for the installation, which is how the live behaviour in `docs/CLAIMS.md` was measured. Those logs carry route names, HTTP status codes, latencies, and the response body of a failed read. They are not shipped anywhere else, and they are not a copy of your content |
 | What is stored beyond the verdict? | The submitted diff and attestations needed to reproduce the verdict, plus the hash chain that makes it tamper-evident. |
 | Where does uninstall leave it? | Governed by Atlassian's Forge storage lifecycle for the removed installation. |
 

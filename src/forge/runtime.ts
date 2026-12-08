@@ -1,9 +1,8 @@
 /**
  * Runtime wiring: the one place that decides live vs sample.
  *
- * The judge report's sharpest finding was that this file used to swallow a missing SDK and
- * silently return fixture data, which made every downstream claim untestable. That fallback is
- * gone. There are now exactly two modes, and both are explicit:
+ * This file used to swallow a missing SDK and silently return fixture data, which made every
+ * downstream claim untestable. That fallback is gone. There are now exactly two modes, and both are explicit:
  *
  *   'live'   — AtlassianGateway over `@forge/api`. If the SDK or the site call fails, the error
  *              propagates so the resolver can return an `error` state.
@@ -34,7 +33,6 @@ export interface CreateGatewayOptions {
   /** Override the clock for deterministic runs. */
   now?: string;
 }
-
 /**
  * Builds the fixture runtime. Used by tests, the offline demo and sample mode.
  * Pure: no Forge imports, so this is the path `npm test` exercises.
@@ -51,9 +49,14 @@ export function createFixtureRuntime(options: CreateGatewayOptions = {}): Runtim
 
 /**
  * Builds the live runtime. Imported only by resolver/action handlers.
- * A failure here is a real error, not a reason to fall back to sample data.
+ *
+ * `cloudId` may be `null`. It is not an error: Jira and Confluence REST calls do not take one, and
+ * a Rovo agent or MCP tool invocation frequently arrives with only an `installContext`. Treating
+ * the missing id as fatal is what produced the live `SERVICE_UNAVAILABLE` in Rovo Chat, on a site
+ * where every Jira read would have worked. The gateway therefore takes `cloudId: ''` and derives
+ * "Teamwork Graph is unavailable, and says so" from it — see `AtlassianGateway.loadTeamworkGraph`.
  */
-export async function createLiveRuntime(cloudId: string, now?: string): Promise<RuntimeBundle> {
+export async function createLiveRuntime(cloudId: string | null, now?: string): Promise<RuntimeBundle> {
   const [{ AtlassianGateway }, apiModule, kvsModule] = await Promise.all([
     import('./atlassian-gateway'),
     import('@forge/api'),
@@ -63,15 +66,17 @@ export async function createLiveRuntime(cloudId: string, now?: string): Promise<
   const api = (apiModule as { default?: unknown }).default ?? apiModule;
   const kvs = (kvsModule as { default?: unknown }).default ?? kvsModule;
 
-  if (!api || typeof (api as { asApp?: unknown }).asApp !== 'function') {
-    throw new Error('@forge/api did not expose asApp(); the app bundle is broken.');
+  if (!api || typeof (api as { asUser?: unknown }).asUser !== 'function') {
+    throw new Error('@forge/api did not expose asUser(); the app bundle is broken.');
   }
 
   return {
     gateway: new AtlassianGateway({
       api: api as never,
-      config: { cloudId, now: now ?? new Date().toISOString() },
+      config: { cloudId: cloudId ?? '', now: now ?? new Date().toISOString() },
     }),
+    // The receipt store is scoped by the Forge installation, not by the cloud id: `storage:app`
+    // already namespaces it, so an absent id must not take the chain offline.
     store: new ForgeStore(kvs as never),
     mode: 'live',
   };
@@ -79,13 +84,10 @@ export async function createLiveRuntime(cloudId: string, now?: string): Promise<
 
 /** Mode-aware factory used by resolvers. */
 export async function createGateway(
-  options: CreateGatewayOptions & { cloudId?: string } = {},
+  options: CreateGatewayOptions & { cloudId?: string | null } = {},
 ): Promise<RuntimeBundle> {
   if (options.snapshot || options.mode === 'sample') {
     return createFixtureRuntime(options);
   }
-  if (!options.cloudId) {
-    throw new Error('live mode requires a cloudId from the Forge resolver context');
-  }
-  return createLiveRuntime(options.cloudId, options.now);
+  return createLiveRuntime(options.cloudId ?? null, options.now);
 }

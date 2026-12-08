@@ -4,8 +4,8 @@
  * Forge Custom UI cannot resolve bare module specifiers at runtime: the docs are explicit that
  * `@forge/bridge` must be imported through a bundler. This produces the two resources the
  * manifest names (`build/ui` and `build/byline`), copies the static assets, and refuses to emit
- * a bundle that still contains any reference to the old static-payload path — the defect the
- * judge report named.
+ * a bundle that still contains any reference to the old static-payload path, which used to make
+ * every issue render the same demo fixture.
  */
 
 import { build } from 'esbuild';
