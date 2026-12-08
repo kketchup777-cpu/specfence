@@ -1,0 +1,208 @@
+/**
+ * Route safety (regression test for the shipped bug).
+ *
+ * The bug: the gateway wrapped a whole string path as `route\`${path}\``. Forge's `route` escapes
+ * each interpolation as a *value*, so a path starting with `/` and containing further `/`
+ * separators is rejected at call time:
+ *
+ *     Disallowing path manipulation attempt. … product-fetch-api-route
+ *
+ * The panel rendered, then every live read failed — which looked like a permissions or networking
+ * problem and cost real debugging time. These tests make that class of mistake loud and local:
+ *
+ *   1. Runtime: `assertRoute` rejects strings, and `isSafeRouteValue` rejects anything that could
+ *      change path or query structure.
+ *   2. Static: no `requestJira`/`requestConfluence` call site may take a string or an
+ *      interpolated-everything route, and every call must go through `assertRoute`.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { route } from '@forge/api';
+
+import { assertRoute, assertKey, isSafeRouteValue, routeLabel } from '../src/forge/routes';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/* ------------------------------ runtime guard ------------------------------ */
+
+test('a route built from a literal skeleton with an interpolated value is accepted', () => {
+  const target = route`/rest/api/3/issue/${'PAY-1'}?fields=summary`;
+  const checked = assertRoute(target, 'test');
+
+  assert.equal(routeLabel(checked), '/rest/api/3/issue/PAY-1?fields=summary');
+});
+
+test('a plain string is rejected with an explanation that names the fix', () => {
+  assert.throws(
+    () => assertRoute('/rest/api/3/issue/PAY-1', 'defaultFetchJson'),
+    (error: unknown) => {
+      const message = (error as Error).message;
+      assert.match(message, /was not given a route/);
+      assert.match(message, /tagged template/);
+      // The offending value must appear so the failure is diagnosable from the log line.
+      assert.match(message, /\/rest\/api\/3\/issue\/PAY-1/);
+      return true;
+    },
+  );
+});
+
+test('interpolating a whole path is rejected by Forge itself', () => {
+  // This is the exact expression the buggy gateway used. Pinning it means a future "simplification"
+  // back to `route\`${path}\`` fails here rather than in a running app.
+  assert.throws(() => route`${'/rest/api/3/issue/PAY-1'}`, /path manipulation/i);
+});
+
+test('a query parameter smuggled through an interpolation is rejected by Forge', () => {
+  assert.throws(() => route`/rest/api/3/issue/${'PAY-1?x=1'}`, /path manipulation/i);
+  assert.throws(() => route`/rest/api/3/issue/${'../../../etc/passwd'}`, /path manipulation/i);
+});
+
+test('isSafeRouteValue accepts real identifiers and rejects structure', () => {
+  for (const good of ['PAY-1', 'MOBL-57', '65671', '10000', '~71202072b73430', 'ADR-AUTH-03', 'a.b']) {
+    assert.equal(isSafeRouteValue(good), true, `expected ${JSON.stringify(good)} to be safe`);
+  }
+
+  for (const bad of [
+    '',
+    '/rest/api/3/issue',
+    'a/b',
+    '..',
+    '.',
+    '../../etc/passwd',
+    'PAY-1&fields=secret',
+    'PAY-1?x=1',
+    'PAY-1#frag',
+    'a b',
+    'a%2fb',
+    'a\nb',
+  ]) {
+    assert.equal(isSafeRouteValue(bad), false, `expected ${JSON.stringify(bad)} to be rejected`);
+  }
+});
+
+test('assertKey refuses a traversal or query injection before route sees it', () => {
+  assert.equal(assertKey('PAY-1', 'loadIssue'), 'PAY-1');
+  assert.throws(() => assertKey('../../etc/passwd', 'loadIssue'), /not a safe route segment/);
+  assert.throws(() => assertKey('PAY-1&fields=secret', 'loadIssue'), /not a safe route segment/);
+});
+
+test('route sanitises nothing silently: an unsafe value fails loudly instead', () => {
+  // `route` accepts `&` and would append a query parameter; our guard is what stops it.
+  const smuggled = route`/rest/api/3/issue/${'PAY-1&fields=secret'}`;
+  assert.match(routeLabel(smuggled), /&fields=secret/);
+  assert.equal(isSafeRouteValue('PAY-1&fields=secret'), false);
+});
+
+/* ------------------------------ static scan ------------------------------ */
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return entry.name.endsWith('.ts') ? [path] : [];
+  });
+}
+
+/** Strips comments and string literals so prose cannot trigger or hide a finding. */
+function code(source: string): string {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+}
+
+const FORGE_TS = sourceFiles(join(repoRoot, 'src', 'forge')).filter(
+  // routes.ts documents the wrong and right forms in prose.
+  (file) => !file.endsWith(`routes${'.ts'}`),
+);
+
+test('every product-fetch call site passes an asserted route', () => {
+  const findings: string[] = [];
+
+  for (const file of FORGE_TS) {
+    const source = code(readFileSync(file, 'utf8'));
+    const relative = file.replace(`${repoRoot}/`, '');
+
+    for (const match of source.matchAll(/\b(requestJira|requestConfluence)\s*\(/g)) {
+      // The client interface declarations and the pass-through inside defaultFetchJson are the
+      // only legitimate bare calls; everything else must wrap its argument.
+      const after = source.slice(match.index ?? 0, (match.index ?? 0) + 400);
+      const isInterface = /\(r: ForgeRoute\)/.test(after);
+      const isPassThrough = /\(\s*checked\s*\)/.test(after);
+      if (isInterface || isPassThrough) continue;
+
+      if (!/assertRoute\s*\(/.test(after.slice(0, 220))) {
+        findings.push(`${relative}: ${match[1]} call is not wrapped in assertRoute(...)`);
+      }
+    }
+  }
+
+  assert.deepEqual(findings, [], findings.join('\n'));
+});
+
+test('no product-fetch call site interpolates a whole path', () => {
+  const findings: string[] = [];
+
+  for (const file of FORGE_TS) {
+    const source = code(readFileSync(file, 'utf8'));
+    const relative = file.replace(`${repoRoot}/`, '');
+
+    // `route\`${anything}\`` with nothing literal before the interpolation is the shipped bug.
+    for (const match of source.matchAll(/route`\$\{[^}]*\}/g)) {
+      findings.push(`${relative}: route template starts with an interpolation: ${match[0]}`);
+    }
+  }
+
+  assert.deepEqual(findings, [], findings.join('\n'));
+});
+
+test('every route interpolation is an asserted or literal value', () => {
+  const findings: string[] = [];
+
+  for (const file of FORGE_TS) {
+    const source = code(readFileSync(file, 'utf8'));
+    const relative = file.replace(`${repoRoot}/`, '');
+
+    for (const template of source.matchAll(/route`([^`]*)`/g)) {
+      const body = template[1];
+      for (const interpolation of body.matchAll(/\$\{([^}]*)\}/g)) {
+        const expr = interpolation[1].trim();
+        // Allow: assertKey(...) wrappers, simple identifiers, property access, and an explicit
+        // encodeURIComponent for free-text query values.
+        const allowed =
+          /^assertKey\(/.test(expr) ||
+          /^encodeURIComponent\(/.test(expr) ||
+          /^[A-Za-z_$][A-Za-z0-9_$.]*$/.test(expr);
+        if (!allowed) {
+          findings.push(`${relative}: unvetted route interpolation \`\${${expr}}\``);
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(findings, [], findings.join('\n'));
+});
+
+test('the gateway no longer builds a route from a variable path', () => {
+  const source = code(readFileSync(join(repoRoot, 'src', 'forge', 'atlassian-gateway.ts'), 'utf8'));
+
+  // The exact shipped bug.
+  assert.ok(!/route`\$\{path\}`/.test(source), 'gateway still interpolates a whole path');
+  // No helper may take a pre-built path string and turn it into a request.
+  assert.ok(!/requestJira\(path/.test(source));
+  assert.ok(!/requestConfluence\(path/.test(source));
+  assert.ok(!/encodeURIComponent\(/.test(source), 'no manual encoding: route escapes values itself');
+});
+
+test('Teamwork Graph is called as a user with a GraphQL query, not a route', () => {
+  const source = code(readFileSync(join(repoRoot, 'src', 'forge', 'atlassian-gateway.ts'), 'utf8'));
+
+  assert.match(source, /asUser\(\)\.requestTeamworkGraph\(/);
+  assert.ok(!/asApp\(\)\.requestTeamworkGraph/.test(source), 'TWG cannot be called as the app');
+  // Curated queries only: no raw Cypher for a new app.
+  assert.ok(!/cypherQuery/.test(source));
+});

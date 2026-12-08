@@ -13,6 +13,8 @@
 
 import { requestConfluence, requestJira, route } from '@forge/api';
 
+import { assertKey, assertRoute } from './routes';
+
 import { buildSeedPlan } from './seed';
 import { demoSnapshot } from '../../fixtures/snapshot';
 
@@ -52,7 +54,10 @@ function siteHost(deps: SeedDeps): string | null {
 }
 
 async function firstSpaceId(spaceKey: string): Promise<{ id: string; key: string } | null> {
-  const res = await requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}`);
+  assertKey(spaceKey, 'firstSpaceId');
+  const res = await requestConfluence(
+    assertRoute(route`/wiki/api/v2/spaces?keys=${spaceKey}`, 'spaces?keys'),
+  );
   if (!res.ok) return null;
   const body = (await res.json()) as { results?: { id: string; key: string }[] };
   const hit = body.results?.[0];
@@ -60,7 +65,7 @@ async function firstSpaceId(spaceKey: string): Promise<{ id: string; key: string
 }
 
 async function anySpaceId(): Promise<{ id: string; key: string } | null> {
-  const res = await requestConfluence(route`/wiki/api/v2/spaces?limit=25`);
+  const res = await requestConfluence(assertRoute(route`/wiki/api/v2/spaces?limit=25`, 'spaces list'));
   if (!res.ok) return null;
   const body = (await res.json()) as { results?: { id: string; key: string; type?: string }[] };
   const hit = (body.results ?? []).find((s) => s.key !== '~personal') ?? body.results?.[0];
@@ -68,7 +73,12 @@ async function anySpaceId(): Promise<{ id: string; key: string } | null> {
 }
 
 async function findProject(preferred: string): Promise<string | null> {
-  const res = await requestJira(route`/rest/api/3/project/search?query=${preferred}&maxResults=50`);
+  // The search query is free text, so it is encoded as a value rather than asserted as an
+  // identifier: it may legitimately contain spaces, and it never contains path structure.
+  const query = encodeURIComponent(preferred.replace(/[/\\?#&=%]/g, ' ').trim());
+  const res = await requestJira(
+    assertRoute(route`/rest/api/3/project/search?query=${query}&maxResults=50`, 'project search'),
+  );
   if (!res.ok) return null;
   const body = (await res.json()) as { values?: { key: string; projectTypeKey?: string }[] };
   const values = body.values ?? [];
@@ -88,7 +98,7 @@ async function createProject(
   name: string,
   leadAccountId: string,
 ): Promise<{ key: string } | { error: string }> {
-  const res = await requestJira(route`/rest/api/3/project`, {
+  const res = await requestJira(assertRoute(route`/rest/api/3/project`, 'create project'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
@@ -202,7 +212,9 @@ export async function seedSampleWorkspace(
 
   // Idempotency: read existing titles once instead of probing per page.
   const existing = new Map<string, string>();
-  const listing = await requestConfluence(route`/wiki/api/v2/spaces/${space.id}/pages?limit=250`);
+  const listing = await requestConfluence(
+    assertRoute(route`/wiki/api/v2/spaces/${assertKey(space.id, 'space pages')}/pages?limit=250`, 'space pages'),
+  );
   if (listing.ok) {
     const body = (await listing.json()) as { results?: { id: string; title: string }[] };
     for (const page of body.results ?? []) existing.set(page.title, page.id);
@@ -215,7 +227,7 @@ export async function seedSampleWorkspace(
       skipped.push(`page exists: ${page.title}`);
       continue;
     }
-    const res = await requestConfluence(route`/wiki/api/v2/pages`, {
+    const res = await requestConfluence(assertRoute(route`/wiki/api/v2/pages`, 'create page'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
@@ -236,7 +248,7 @@ export async function seedSampleWorkspace(
   const pageIdMap = new Map(createdPages.map((p) => [p.fixtureId, p.liveId]));
 
   for (const issue of plan.issues) {
-    const res = await requestJira(route`/rest/api/3/issue`, {
+    const res = await requestJira(assertRoute(route`/rest/api/3/issue`, 'create issue'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
@@ -261,7 +273,9 @@ export async function seedSampleWorkspace(
       const liveId = pageIdMap.get(fixturePageId);
       if (!liveId) continue;
       const page = createdPages.find((p) => p.liveId === liveId);
-      const link = await requestJira(route`/rest/api/3/issue/${created.key}/remotelink`, {
+      const link = await requestJira(
+        assertRoute(route`/rest/api/3/issue/${assertKey(created.key, 'remote link')}/remotelink`, 'remote link'),
+        {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -283,7 +297,7 @@ export async function seedSampleWorkspace(
       const from = issueKeyMap.get(issue.key);
       const to = issueKeyMap.get(link.key);
       if (!from || !to) continue;
-      const res = await requestJira(route`/rest/api/3/issueLink`, {
+      const res = await requestJira(assertRoute(route`/rest/api/3/issueLink`, 'issue link'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

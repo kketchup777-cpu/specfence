@@ -17,6 +17,8 @@
 
 import { requestJira, route } from '@forge/api';
 
+import { assertKey, assertRoute } from './routes';
+
 import { compileContext } from '../core/compiler';
 import { receiptMarkdown } from '../core/receipt';
 import { runSabotage } from '../core/sabotage';
@@ -274,7 +276,9 @@ export async function recordReceipt(
     const markdown = receiptMarkdown(outcome.receipt);
     let commented = false;
     try {
-      const res = await requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+      const res = await requestJira(
+        assertRoute(route`/rest/api/3/issue/${assertKey(issueKey, 'recordReceipt')}/comment`, 'issue comment'),
+        {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ body: toAdf(markdown) }),

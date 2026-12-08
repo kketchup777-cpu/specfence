@@ -92,6 +92,7 @@ gate "every panel state renders without overflow (390/760px)" node scripts/rende
 
 # ---------------------------------------------------------------- 4. submission
 printf '\nSubmission readiness\n'
+gate "route safety: no whole-path route interpolation" node --no-deprecation --import ./scripts/resolve-ts.mjs --test tests/routes.test.ts
 gate "no external egress anywhere in the app bundle" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-no-egress.ts
 gate "skill.md documents connect + tools + honest failure" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-skilldocs.ts
 gate "dependencies allow-listed with licences recorded" node --no-deprecation --import ./scripts/resolve-ts.mjs scripts/check-zero-deps.ts
