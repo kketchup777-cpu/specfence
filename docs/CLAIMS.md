@@ -46,7 +46,9 @@ Reproduce: `npm test` (151 tests) and `./eval.sh` (17 gates).
 | The org grants every scope without a manual approval step | install listed all 13 scopes (incl. `read:graph:*`) and completed |
 | A real Jira project and issue exist for the demo | `PAY` / `PAY-1` on specfence-dev |
 | A product event reaches the app | tunnel log: `invocation: 6b1745ae… forge/actions.consumerHandler` |
-| Every installation is current on specfence-dev | `forge install list`: development Jira v5 / Confluence v5; production Jira v4.1.0 / Confluence v4 — all `Up-to-date` |
+| Every installation is current | `forge install list`: specfence-dev development Jira/Confluence v5 and production v4; one-atlas-vfan production Jira/Confluence v4 — all `Up-to-date` |
+| The reported `GATEWAY_FAILED` is gone on both sites | Before the route fix, `MOBL-57` on one-atlas-vfan showed "GATEWAY_FAILED: Reading MOBL-57 failed: Disallowing path manipulation attempt". After upgrading to v4 it shows "No decisions govern MOBL-57 yet" with Teamwork Graph reachable. Same on `PAY-2` (10 rules) and `PAY-1` (no-context) on specfence-dev. |
+| `one-atlas-vfan.atlassian.net` is a Forge demo site | `forge site provision` reports "You already have a demo site": one-atlas-vfan, active, expires 2027-03-08. It holds unrelated demo content (e.g. `MOBL-57`), which was read but never written to. |
 | Forge validates module requirements at install time | Adding a `jira:globalPage` module made `forge install` fail for missing scopes, then succeed once reverted. So a module that Forge considers invalid cannot install silently — the panel's absence is not an ignored manifest error. |
 
 **Correction — the panel was never missing.** An earlier entry here claimed Jira did not offer the
