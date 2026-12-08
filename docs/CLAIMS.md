@@ -46,14 +46,24 @@ Reproduce: `npm test` (151 tests) and `./eval.sh` (17 gates).
 | The org grants every scope without a manual approval step | install listed all 13 scopes (incl. `read:graph:*`) and completed |
 | A real Jira project and issue exist for the demo | `PAY` / `PAY-1` on specfence-dev |
 | A product event reaches the app | tunnel log: `invocation: 6b1745ae… forge/actions.consumerHandler` |
-| Every installation is current on both sites | `forge install list`: specfence-dev Jira v5 / Confluence v5; production v3 on both; one-atlas-vfan v3 on both — all `Up-to-date` |
+| Every installation is current on specfence-dev | `forge install list`: development Jira v5 / Confluence v5; production Jira v4.1.0 / Confluence v4 — all `Up-to-date` |
 | Forge validates module requirements at install time | Adding a `jira:globalPage` module made `forge install` fail for missing scopes, then succeed once reverted. So a module that Forge considers invalid cannot install silently — the panel's absence is not an ignored manifest error. |
 
-**Not yet verified on the live site:** the issue panel did not appear in Jira's issue view. Jira's
-own roster query returned `uiModifications: []`, so no Forge UI module was offered for the issue —
-including after a clean reinstall, a production deploy, and a panel-only manifest with all Rovo
-modules removed. The resolver was therefore never invoked from the browser. This is a deployment
-blocker, not a code path that can be asserted: see "Open blockers" below.
+**Correction — the panel was never missing.** An earlier entry here claimed Jira did not offer the
+issue panel, based on Jira's `uiModifications` roster query returning `[]`. That query covers a
+different module class: `jira:issuePanel` is not auto-expanded, it appears under the issue title in
+**View app actions** and is added to the view when clicked. The roster query was the wrong
+instrument, and the "blocker" below was a misdiagnosis. The panel renders and calls the resolver.
+
+| Claim | Evidence |
+| --- | --- |
+| The issue panel renders on a live issue and calls the resolver | `PAY-2` on specfence-dev: panel shows `SpecFence · PAY-2` and "No change submitted · 10 rules govern this issue" |
+| Live product reads succeed with real status codes | `forge logs`: `jira /rest/api/3/issue/PAY-2?fields=… -> 200 144ms`, `jira /rest/api/3/issue/PAY-2/remotelink -> 200 155ms`, `confluence /wiki/api/v2/pages/458754?body-format=atlas_doc_format -> 200 99ms` |
+| Teamwork Graph is reachable from the app | `forge logs`: `twg echo -> ok`; the panel states "Teamwork Graph is reachable but reports no goal linked to PAY-2" rather than omitting goal rules silently |
+| The panel is honest when nothing governs the issue | `PAY-1` before seeding: "No decisions govern PAY-1 yet. A PASS here would mean nothing was checked", with the real issue key and no fixture data |
+| One-click seeding works end to end on a fresh site | Panel toast: "Seeded 3 ADR page(s) and 3 issue(s) in MFS / PAY (using existing project PAY)" — 3 Confluence pages created, `PAY-2`/`PAY-3` created, 3 ADR remote links written, `PAY-3` blocking link created |
+| Superseded ADRs stop firing, from live page data | `PAY-2` panel: "INV-AUTH-09 is inactive: ADR-AUTH-02: Session Token Format (superseded) was superseded by ADR-AUTH-03" |
+| The Confluence byline renders and lists the page's rules | `ADR-AUTH-03` (page 458754) byline: "SpecFence Invariants (Development)" → "· 5 rules" → INV-AUTH-01..04, INV-CHECK-01 with severities, and "Governs: PAY-2" |
 
 ---
 
@@ -65,27 +75,13 @@ blocker, not a code path that can be asserted: see "Open blockers" below.
 | Goal rules driving rule severity | Partially demonstrated | Asserted in `tests/core.compiler.test.ts` from fixture data (an at-risk goal escalates its rule to `blocker`). The same code reads live data. |
 | Page ownership → approval window | **Not demonstrated** | No curated query exposes page-owner review timestamps, so `pageOwners` is empty live and the ownership rule is skipped rather than invented. |
 | `rovo:agent` / `rovo:skill` / `rovo:mcp` at runtime | **Not demonstrated** | Declared in the manifest and accepted by `forge lint`; Rovo availability on this site is unknown. The tools themselves are covered offline (`tests/tools.test.ts`). |
-| Confluence byline rendering | **Not demonstrated** | Own resource (`byline-ui`) and resolver (`getPageRules`); never rendered because the seeded pages were not created on the live site. |
-| One-click seeding on a fresh site | **Not demonstrated live** | `src/forge/onboarding.ts` finds or **creates** the Jira project, resolves the Confluence space, maps created page ids into remote links, and creates the `blocks` link. Covered by the seed-plan test; never completed end to end on a site. |
 | `verify-change-invariants` over a real MCP client | **Not demonstrated** | Requires the Connected-apps toggle and OAuth consent by an admin. |
 
 ---
 
 ## Open blockers (need a human)
 
-1. **Issue panel not offered by Jira.** `uiModifications: []` for `PAY-1` in `IssueView` context, on a
-   production install, after a clean reinstall, and with a panel-only manifest. Ruled out: manifest
-   schema (`forge lint` clean), resource packaging (three hosted resources uploaded), installation
-   (4 installations, `Up-to-date`), scopes (granted), icon form, and Rovo Preview modules.
-   Further ruled out: the account is a site **admin** (`ADMINISTER: true`); the install is scoped
-   to `workspace/fec0fd4c-…` rather than the whole site; and Forge does reject invalid modules at
-   install time (proved with a temporary `jira:globalPage`), so the module is not being silently
-   dropped as malformed.
-   Most likely remaining cause: the site was created outside `forge site provision`, so the
-   workspace-level Forge UI registration never happened. Next step is a Forge-provisioned demo
-   site — `one-atlas-vfan.atlassian.net` already has the app installed in production — signed in
-   as the entrant (it requires its own login).
-2. **Teamwork Graph goal data.** Needs an *At risk* goal linked to the seeded issue so
+1. **Teamwork Graph goal data.** Needs an *At risk* goal linked to the seeded issue so
    `INV-GOAL-*` can appear from live data.
 3. **Rovo enablement.** Unknown whether this site has Rovo; needed for the agent/skill/MCP beats.
 4. **MCP Connected apps toggle + OAuth consent** for the external-client demo.

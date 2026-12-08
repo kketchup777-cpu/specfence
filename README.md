@@ -22,13 +22,15 @@ done. The same tools back a Rovo agent and a Rovo skill.
 
 | Part | State |
 | --- | --- |
-| Deterministic core (`src/core/`) | Done. 151 offline tests; `./eval.sh` 18/18. |
+| Deterministic core (`src/core/`) | Done. 165 offline tests; `./eval.sh` 19/19. |
 | Panel wired to a real backend | Done: `@forge/bridge` `invoke('getPanel')` + `view.getContext()`; no static payload. |
 | Fence Line UI + all panel states | Done, with `?state=` renders gated for horizontal overflow at 390/760px. |
 | Forge deployment | **Deployed to production and development**, installed on `specfence-dev` (Jira + Confluence, 4 installations). |
-| Jira issue panel on the live site | **Blocker:** Jira's roster returns `uiModifications: []`, so no Forge UI module is offered. See `docs/CLAIMS.md`. |
-| Live Jira/Confluence reads | Written with `route` templates; not exercised because the panel never ran. |
-| Teamwork Graph, live | **Not demonstrated.** Scopes granted; no live read yet. |
+| Jira issue panel on the live site | **Works.** `jira:issuePanel` is not auto-expanded: open **View app actions** under the issue title and add *SpecFence Gate*. On `PAY-2` it reports "10 rules govern this issue". |
+| Live Jira/Confluence reads | **Verified**, with status codes in `forge logs` (`200` on issue, remote-link and page reads). |
+| One-click seeding | **Verified** on specfence-dev: 3 ADR pages, 3 issues, 3 remote links, 1 blocking link. |
+| Confluence byline | **Verified**: `ADR-AUTH-03` shows "5 rules" and "Governs: PAY-2". |
+| Teamwork Graph, live | **Reachable** (`twg echo -> ok`) and the panel says so; goal *data* still absent, so no goal rule has fired. |
 | Rovo agent/skill/MCP at runtime | Declared and lint-clean; **not demonstrated** (Rovo availability on the site unknown). |
 
 Every claim is tiered in **[`docs/CLAIMS.md`](docs/CLAIMS.md)** — verified locally, verified on the
@@ -173,15 +175,14 @@ because of the Teamwork Graph scopes.
 
 ## Known limitations
 
-- **The Jira issue panel did not render on the live site.** Jira's roster query returns
-  `uiModifications: []` for the issue, on a production install, after a clean reinstall, and with a
-  panel-only manifest. Manifest schema, resource packaging (3 hosted resources uploaded),
-  installation (4 registrations, `Up-to-date`), scopes (granted) and the icon form were all ruled
-  out. The next step is a site provisioned by `forge site provision`, signed in as the entrant.
-- **Teamwork Graph, live.** Reads run as the user and need `read:graph:*` scopes, which this site
-  granted, but no live read has returned data yet: no UI module ran, and no goal is linked to the
-  seeded issue. Without goal data a `TWG_UNAVAILABLE` diagnostic is recorded rather than a silent
-  omission. The gateway uses curated queries only (no raw Cypher), as required for new apps.
+- **The panel has to be added once per issue view.** `jira:issuePanel` is not auto-expanded, so it
+  appears under the issue title in **View app actions** and the view remembers it per user. An
+  earlier version of this file called that a deployment blocker after checking Jira's
+  `uiModifications` roster query, which covers a different module class. That was a misdiagnosis.
+- **Teamwork Graph, live goal data.** Reads run as the user and the site granted `read:graph:*`;
+  a probe returns `twg echo -> ok`. No goal is linked to the seeded issue yet, so no goal rule has
+  fired from live data, and the panel says exactly that. Without goal data a `TWG_UNAVAILABLE`
+  diagnostic is recorded rather than a silent omission. Curated queries only (no raw Cypher).
 - **Preview features.** `rovo:mcp`, `rovo:skill` and the `app.rovo` block are Preview.
   `src/lint/manifest.ts` enforces the documented limits (one `rovo:mcp`, `tag` ≤ 8 chars,
   description ≤ 100, keywords ≤ 50 combined, names ≤ 30), but Preview behaviour can change.
