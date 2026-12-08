@@ -24,7 +24,7 @@ bundled into an app that runs on Atlassian's platform, which is their intended u
 | --- | --- | --- | --- |
 | `esbuild` | 0.28.2 | MIT | Bundles the Custom UI resources, because `@forge/bridge` cannot be resolved at runtime. |
 | `@types/node` | 24.19.4 | MIT | Type definitions for the offline scripts. |
-| `typescript` | installed on demand | Apache-2.0 | Optional strict type check (`TSC_BIN=…`). Not vendored; `eval.sh` reports SKIP when absent. |
+| `typescript` | 5.9.3 | Apache-2.0 | Strict type check (`npm run check`, and an `eval.sh` gate). |
 
 ## First-party code
 

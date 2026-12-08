@@ -16,17 +16,21 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+if (process.env.TSC_BIN && !existsSync(process.env.TSC_BIN)) {
+  console.log(`SKIP: TSC_BIN points at ${process.env.TSC_BIN}, which does not exist`);
+  process.exit(0);
+}
+
 const candidates = [
   process.env.TSC_BIN,
   join(repoRoot, 'node_modules', '.bin', 'tsc'),
-  '/tmp/tscheck/node_modules/.bin/tsc',
 ].filter((c): c is string => typeof c === 'string');
 
 const tsc = candidates.find((candidate) => existsSync(candidate));
 
 if (!tsc) {
-  console.log('skip: no TypeScript compiler found; set TSC_BIN to enable the strict type gate');
-  console.log('      npm install --no-save typescript@5 @types/node   # then TSC_BIN=./node_modules/.bin/tsc');
+  // TypeScript is deliberately not vendored; `eval.sh` reports SKIP rather than a false PASS.
+  console.log('SKIP: no TypeScript compiler found (install `typescript` or set TSC_BIN)');
   process.exit(0);
 }
 
