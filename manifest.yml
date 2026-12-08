@@ -20,7 +20,10 @@ modules:
         function: panel-resolver
       title: SpecFence Gate
       icon: resource:main-ui;icon.svg
-      viewportSize: medium
+      # `large` is the largest value the manifest schema allows for jira:issuePanel
+      # (small|medium|large). The panel is a 262px iframe with inner scroll, so the verdict and the
+      # Fence Line have to fit above the fold rather than assume the reader will scroll.
+      viewportSize: large
 
   confluence:contentBylineItem:
     - key: specfence-page-byline

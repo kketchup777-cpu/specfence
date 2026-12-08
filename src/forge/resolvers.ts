@@ -184,15 +184,10 @@ async function getPanel(
     brokenAt: service.store.findBroken(issueKey, receipts),
     canSeed: compiled.invariants.length === 0,
     hasSample: true,
-    contextDiagnostics: [
-      ...(snapshot.loadNotes ?? []).map((note) => ({
-        level: 'warning' as const,
-        code: note.code,
-        message: note.message,
-        where: note.where,
-      })),
-      ...compiled.diagnostics,
-    ],
+    // `compileContext` already folds `snapshot.loadNotes` into `compiled.diagnostics`, so adding
+    // them again printed the Teamwork Graph line twice. De-duplicate on the message, which is what
+    // the reader sees; `where` differs only by which code path produced it.
+    contextDiagnostics: dedupeDiagnostics(compiled.diagnostics),
   });
 }
 
@@ -246,6 +241,21 @@ async function verifyDiff(
   } catch (error) {
     return { ok: false, error: 'VERIFY_FAILED', message: (error as Error).message };
   }
+}
+
+/** Collapses diagnostics that would render as the same sentence. */
+function dedupeDiagnostics(
+  diagnostics: { level: 'warning' | 'error'; code: string; message: string; where: string }[],
+): { level: 'warning' | 'error'; code: string; message: string; where: string }[] {
+  const seen = new Set<string>();
+  const out: typeof diagnostics = [];
+  for (const diagnostic of diagnostics) {
+    const key = `${diagnostic.code}\u0000${diagnostic.message}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(diagnostic);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------ */

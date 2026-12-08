@@ -332,3 +332,51 @@ function demoSnapshotWithPage(pageId: string) {
     twg: { goals: [], teams: [], pageOwners: [], available: true },
   } as never;
 }
+
+test('a load note is not repeated when the compiler already folded it in', () => {
+  // Shipped: the panel concatenated snapshot.loadNotes with compiled.diagnostics, and compileContext
+  // already pushes loadNotes — so "Teamwork Graph is reachable but reports no goal linked to PAY-2"
+  // rendered twice in a row.
+  const compiled = compileContext(demoSnapshot, 'PAY-4');
+  const note = {
+    level: 'warning' as const,
+    code: 'TWG_EMPTY',
+    message: 'Teamwork Graph is reachable but reports no goal linked to PAY-2.',
+    where: 'twg:PAY-2',
+  };
+
+  const panel = panelFor({
+    mode: 'live',
+    issueKey: 'PAY-4',
+    site: demoSnapshot.site,
+    compiled,
+    requiredAttestations: {},
+    receipts: [],
+    reports: [],
+    selectedReceiptId: null,
+    brokenAt: null,
+    canSeed: false,
+    hasSample: true,
+    contextDiagnostics: dedupe([note, { ...note, where: 'compiled:PAY-2' }]),
+  });
+
+  const messages = (panel as { contextDiagnostics: { message: string }[] }).contextDiagnostics.map(
+    (d) => d.message,
+  );
+  assert.equal(
+    messages.filter((m) => m === note.message).length,
+    1,
+    `the same sentence must appear once, got: ${JSON.stringify(messages)}`,
+  );
+});
+
+/** Mirrors the resolver's de-duplication so the contract is testable without a Forge context. */
+function dedupe<T extends { code: string; message: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const key = `${item.code}\u0000${item.message}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

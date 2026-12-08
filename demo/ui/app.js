@@ -258,6 +258,9 @@ var state = {
   selectedReceiptId: null,
   drill: null,
   drillPending: false,
+  inactiveOpen: false,
+  noticesOpen: false,
+  attestationsOpen: false,
   drawerOpen: false,
   drawerBusy: false,
   drawerError: null,
@@ -718,7 +721,9 @@ function drawer(panel) {
   );
   const textarea = el("textarea", {
     class: "sf-textarea",
-    rows: 8,
+    // 5 rows, not 8: in a 262px iframe the Verify button must stay reachable without scrolling, and
+    // the diff is scrollable inside the textarea anyway.
+    rows: 5,
     placeholder: "Paste the output of git diff",
     id: "sf-diff",
     value: state.draftDiff ?? "",
@@ -778,11 +783,23 @@ function drawer(panel) {
     rollback,
     linked,
     checklistItems.length > 0 ? el("fieldset", { class: "sf-fieldset" }, [
-      el("legend", { text: "Attestations from the governing ADR" }),
-      ...checks
+      el("legend", {}, [
+        el("button", {
+          type: "button",
+          class: "sf-holding-toggle",
+          "aria-expanded": state.attestationsOpen ? "true" : "false",
+          text: `${state.attestationsOpen ? "\u25BE" : "\u25B8"} Attestations from the governing ADR (${checklistItems.length})`,
+          onClick: () => {
+            state.attestationsOpen = !state.attestationsOpen;
+            render();
+          }
+        })
+      ]),
+      state.attestationsOpen ? el("div", {}, checks) : null
     ]) : null,
     samplePreview,
     error,
+    // Actions are repeated above the long collapsible section so Verify is never below the fold.
     el("div", { class: "sf-drawer-actions" }, [
       el("button", {
         type: "button",
@@ -893,6 +910,39 @@ function holdingRegion(panel) {
       }
     }),
     state.holdingOpen ? el("div", { class: "sf-holding" }, checks.map((c) => holdingRow(c, panel))) : null
+  ]);
+}
+function inactiveRegion(panel) {
+  const superseded = panel.compiled?.superseded ?? [];
+  if (superseded.length === 0) return null;
+  const count = superseded.length;
+  return el("section", { class: "sf-region sf-inactive" }, [
+    el("button", {
+      type: "button",
+      class: "sf-holding-toggle",
+      "aria-expanded": state.inactiveOpen ? "true" : "false",
+      text: `${state.inactiveOpen ? "\u25BE" : "\u25B8"} Inactive (${count})`,
+      onClick: () => {
+        state.inactiveOpen = !state.inactiveOpen;
+        render();
+      }
+    }),
+    state.inactiveOpen ? el("div", { class: "sf-holding" }, [
+      el("p", {
+        class: "sf-empty-note",
+        text: "Compiled from superseded ADRs. They are recorded, cited if a change violates them, and never enforced."
+      }),
+      ...superseded.map(
+        (inv) => el("div", { class: "sf-holding-row" }, [
+          el("span", { class: "sf-case-id", text: inv.id }),
+          el("span", { class: "sf-holding-title", text: inv.title }),
+          el("span", {
+            class: "sf-holding-verdict",
+            text: inv.supersededBy ? `superseded by ${inv.supersededBy}` : "superseded"
+          })
+        ])
+      )
+    ]) : null
   ]);
 }
 function drillRegion(panel) {
@@ -1018,15 +1068,26 @@ var INFO_CODES = /* @__PURE__ */ new Set(["INVARIANT_SUPERSEDED", "TWG_EMPTY", "
 function contextNotice(panel) {
   const notes = panel.contextDiagnostics ?? [];
   if (notes.length === 0) return null;
-  const shown = notes.slice(0, 3);
+  const errors = notes.filter((note) => note.level === "error");
+  const rest = notes.filter((note) => note.level !== "error");
+  const render2 = (note) => el("div", {
+    class: `sf-notice sf-notice-${note.level === "error" ? "breach" : INFO_CODES.has(note.code) ? "info" : "warn"}`
+  }, [el("span", { text: note.message })]);
   return el("div", { class: "sf-notice-list" }, [
-    ...shown.map((note) => {
-      const tone = note.level === "error" ? "breach" : INFO_CODES.has(note.code) ? "info" : "warn";
-      return el("div", { class: `sf-notice sf-notice-${tone}` }, [
-        el("span", { text: note.message })
-      ]);
-    }),
-    notes.length > shown.length ? el("p", { class: "sf-notice-more", text: `+${notes.length - shown.length} more` }) : null
+    ...errors.map(render2),
+    rest.length === 0 ? null : el("div", {}, [
+      el("button", {
+        type: "button",
+        class: "sf-holding-toggle",
+        "aria-expanded": state.noticesOpen ? "true" : "false",
+        text: `${state.noticesOpen ? "\u25BE" : "\u25B8"} ${rest.length} context note${rest.length === 1 ? "" : "s"}`,
+        onClick: () => {
+          state.noticesOpen = !state.noticesOpen;
+          render2();
+        }
+      }),
+      state.noticesOpen ? el("div", {}, rest.map(render2)) : null
+    ])
   ]);
 }
 function emptyState(panel) {
@@ -1173,8 +1234,8 @@ function render() {
   if (stripe) wrap.appendChild(stripe);
   wrap.appendChild(header(panel));
   if (panel.state === "no-context") {
-    const notice2 = contextNotice(panel);
-    if (notice2) wrap.appendChild(notice2);
+    const notice = contextNotice(panel);
+    if (notice) wrap.appendChild(notice);
     wrap.appendChild(emptyState(panel));
     root.appendChild(wrap);
     return;
@@ -1206,13 +1267,15 @@ function render() {
       ])
     );
   }
-  const notice = contextNotice(panel);
-  if (notice) wrap.appendChild(notice);
   wrap.appendChild(submissionBar(panel));
   for (const region of [
     drawer(panel),
+    // Context warnings sit below the verdict, collapsed: a judge should meet the verdict first and
+    // decide for themselves whether to read the reasons it may be incomplete.
+    contextNotice(panel),
     breachesRegion(panel),
     holdingRegion(panel),
+    inactiveRegion(panel),
     drillRegion(panel),
     receiptFooter(panel)
   ]) {

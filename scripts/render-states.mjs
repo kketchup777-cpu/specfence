@@ -89,6 +89,9 @@ if (!ready) {
 
 const STATES = ['', '?state=unchallenged', '?state=no-context', '?state=error', '?state=chain-broken'];
 const WIDTHS = [
+  // 262px is the width Jira gives a jira:issuePanel iframe in the new issue view; 1000px is the
+  // height `viewportSize: large` requests. This is the render that matters for the demo.
+  { name: 'jira-panel', width: 262, height: 1000 },
   { name: 'desktop', width: 760, height: 1000 },
   { name: 'phone', width: 390, height: 900 },
 ];
@@ -109,12 +112,28 @@ try {
       await page.goto(`http://127.0.0.1:${PORT}/${state}`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(350);
 
-      const metrics = await page.evaluate(() => ({
-        scrollW: document.documentElement.scrollWidth,
-        innerW: window.innerWidth,
-        hasRoot: (document.getElementById('root')?.childElementCount ?? 0) > 0,
-        text: (document.getElementById('root')?.textContent ?? '').trim().length,
-      }));
+      const metrics = await page.evaluate(() => {
+        const root = document.getElementById('root');
+        // Jira gives the panel a 262px-wide iframe with its own inner scroll. Measure whether the
+        // verdict and the primary action are inside the first screenful of that box, because a
+        // button that needs scrolling to reach is a button a judge will not press.
+        const viewportHeight = window.innerHeight;
+        const within = (node) => {
+          if (!node) return null;
+          const box = node.getBoundingClientRect();
+          return box.top >= 0 && box.bottom <= viewportHeight + 1;
+        };
+        const primary = root?.querySelector('.sf-btn-primary, .sf-fence, .sf-empty-title');
+        const fence = root?.querySelector('.sf-fence');
+        return {
+          scrollW: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+          hasRoot: (root?.childElementCount ?? 0) > 0,
+          text: (root?.textContent ?? '').trim().length,
+          fenceVisible: fence ? within(fence) : null,
+          primaryVisible: primary ? within(primary) : null,
+        };
+      });
 
       const label = `${state || '(default)'} @ ${viewport.name}`;
       if (metrics.scrollW > metrics.innerW) {
@@ -122,6 +141,15 @@ try {
       }
       if (!metrics.hasRoot || metrics.text < 20) {
         failures.push(`${label}: panel rendered nothing (text length ${metrics.text})`);
+      }
+      // Desktop only: the phone render is a responsive check for overflow, not the Jira viewport.
+      if (viewport.name === 'jira-panel' || viewport.name === 'desktop') {
+        if (metrics.fenceVisible === false) {
+          failures.push(`${label}: Fence Line is below the fold, so the verdict is not the first thing seen`);
+        }
+        if (metrics.primaryVisible === false) {
+          failures.push(`${label}: primary control is below the fold`);
+        }
       }
       for (const error of errors) failures.push(`${label}: page error ${error}`);
 
