@@ -92,6 +92,12 @@ function el(tag, attrs = {}, children = []) {
       node.addEventListener(key.slice(2).toLowerCase(), value);
     } else if (key === 'dataset') {
       for (const [k, v] of Object.entries(value)) node.dataset[k] = String(v);
+    } else if (key === 'value') {
+      // Property, not attribute: setting the attribute does not update what a textarea shows once
+      // the user has interacted with it, which is exactly how the sample fill went missing.
+      node.value = String(value);
+    } else if (key === 'checked') {
+      node.checked = Boolean(value);
     } else node.setAttribute(key, String(value));
   }
   for (const child of [].concat(children)) {
@@ -528,6 +534,10 @@ function submissionBar(panel) {
       text: state.drawerOpen ? 'Close' : 'Check a diff',
       onClick: () => {
         state.drawerOpen = !state.drawerOpen;
+        if (!state.drawerOpen) {
+          state.sample = null;
+          state.drawerError = null;
+        }
         render();
       },
     }),
@@ -541,34 +551,72 @@ function drawer(panel) {
     entry.items.map((item) => ({ ...item, pageId: entry.pageId, pageTitle: entry.pageTitle })),
   );
 
+  // Controlled by state: the sample draft fills these, and an uncontrolled textarea would keep
+  // whatever the DOM held, so the fill would be invisible.
   const textarea = el('textarea', {
     class: 'sf-textarea',
     rows: 8,
     placeholder: 'Paste the output of git diff',
     id: 'sf-diff',
+    value: state.draftDiff ?? '',
+    onInput: (event) => {
+      state.draftDiff = event.target.value;
+    },
   });
   const rollback = el('input', {
     class: 'sf-input',
     type: 'text',
     placeholder: 'Rollback plan (required when a linked goal is at risk)',
     id: 'sf-rollback',
+    value: state.draftRollback ?? '',
+    onInput: (event) => {
+      state.draftRollback = event.target.value;
+    },
   });
   const linked = el('input', {
     class: 'sf-input',
     type: 'text',
     placeholder: `Declared prerequisite links (${(attestations.linkedIssues ?? []).join(', ')})`,
     id: 'sf-links',
+    value: state.draftLinked ?? '',
+    onInput: (event) => {
+      state.draftLinked = event.target.value;
+    },
   });
 
   const checks = checklistItems.map((item) =>
     el('label', { class: 'sf-check' }, [
-      el('input', { type: 'checkbox', dataset: { checklistId: item.id } }),
+      el('input', {
+        type: 'checkbox',
+        dataset: { checklistId: item.id },
+        checked: state.draftChecklist?.[item.id] ?? false,
+        onChange: (event) => {
+          state.draftChecklist = { ...(state.draftChecklist ?? {}), [item.id]: event.target.checked };
+        },
+      }),
       el('span', { text: `${item.text}` }),
     ]),
   );
 
   const error = state.drawerError
     ? el('div', { class: 'sf-notice sf-notice-breach' }, [el('span', { text: state.drawerError })])
+    : null;
+
+  // Say what pressing Verify will do to this issue, before it happens. A sample that silently
+  // wrote a receipt would be a demo that changes the thing it is demonstrating.
+  const samplePreview = state.sample
+    ? el('div', { class: 'sf-notice sf-sample-preview' }, [
+        el('span', { class: 'sf-sample-title', text: 'Sample draft loaded' }),
+        el('p', {
+          class: 'sf-sample-line',
+          text: `${state.sample.files.length} file(s), engineered to break ${state.sample.expectFail.length} rule(s): ${state.sample.expectFail.join(', ')}.`,
+        }),
+        el('ul', { class: 'sf-sample-reasons' }, state.sample.reasons.map((reason) => el('li', { text: reason }))),
+        el('p', {
+          class: 'sf-sample-line sf-sample-warn',
+          text: 'Verifying records a receipt on this issue. It is the same receipt the MCP tool writes, so the chain stays honest — but it is a real write.',
+        }),
+      ])
     : null;
 
   return el('section', { class: 'sf-drawer' }, [
@@ -582,6 +630,7 @@ function drawer(panel) {
           ...checks,
         ])
       : null,
+    samplePreview,
     error,
     el('div', { class: 'sf-drawer-actions' }, [
       el('button', {
@@ -591,33 +640,59 @@ function drawer(panel) {
         text: state.drawerBusy ? 'Verifying…' : 'Verify',
         onClick: () => submitDiff(panel),
       }),
-      panel.hasSample && panel.compiled.invariants.length > 0
+      panel.compiled.invariants.length > 0
         ? el('button', {
             type: 'button',
-            class: 'sf-link',
-            text: 'Try the sample agent draft',
-            onClick: async () => {
-              const sample = await invoke('getSampleDiff', { kind: 'bad' }).catch(() => null);
-              if (sample?.diff) {
-                document.getElementById('sf-diff').value = sample.diff;
-                state.drawerError = null;
-                render();
-              }
-            },
+            class: 'sf-btn',
+            disabled: state.sampleBusy,
+            text: state.sampleBusy ? 'Building draft…' : 'Try the sample agent draft',
+            onClick: () => loadSampleDraft(panel),
           })
         : null,
     ]),
   ]);
 }
 
+/**
+ * Fills the form with a draft generated from this issue's rules.
+ *
+ * Shipped bug: this called `invoke('getSampleDiff')`, an unregistered resolver. The rejection was
+ * swallowed by `.catch(() => null)`, so the button did nothing and said nothing.
+ */
+async function loadSampleDraft(panel) {
+  state.sampleBusy = true;
+  state.drawerError = null;
+  render();
+  try {
+    const result = await invoke('getSampleDraft', { issueKey: panel.issueKey });
+    if (!result?.ok || !result.draft) {
+      state.drawerError =
+        result?.message ?? 'The sample draft could not be generated for this issue.';
+      return;
+    }
+    state.sample = result.draft;
+    // Fill the real fields, so Verify runs exactly what a judge can see and edit.
+    state.draftDiff = result.draft.diff;
+    state.draftRollback = '';
+    state.draftLinked = '';
+    state.draftChecklist = (result.draft.unchecked ?? []).length > 0
+      ? Object.fromEntries((result.draft.unchecked ?? []).map((id) => [id, false]))
+      : {};
+  } catch (error) {
+    state.drawerError = `The sample draft could not be generated: ${error?.message ?? error}`;
+  } finally {
+    state.sampleBusy = false;
+    render();
+  }
+}
+
 async function submitDiff(panel) {
-  const diff = document.getElementById('sf-diff')?.value ?? '';
-  const rollbackPlan = document.getElementById('sf-rollback')?.value ?? '';
-  const linked = document.getElementById('sf-links')?.value ?? '';
-  const checkboxes = [...document.querySelectorAll('[data-checklist-id]')];
-  const checklist = checkboxes.map((box) => ({
-    id: box.dataset.checklistId,
-    checked: box.checked,
+  const diff = state.draftDiff ?? '';
+  const rollbackPlan = state.draftRollback ?? '';
+  const linked = state.draftLinked ?? '';
+  const checklist = Object.entries(state.draftChecklist ?? {}).map(([id, checked]) => ({
+    id,
+    checked,
   }));
 
   if (!diff.trim()) {

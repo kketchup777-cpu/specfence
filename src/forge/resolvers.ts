@@ -22,6 +22,7 @@ import { kvs } from '@forge/kvs';
 
 import { compileContext } from '../core/compiler';
 import { baselineOverrides, baselineProvenance, syntheticBaseline } from '../core/baseline';
+import { buildSampleDraft } from '../core/sample-draft';
 import { runSabotage } from '../core/sabotage';
 import { verifyChange } from '../core/verifier';
 import type { CompileResult, SabotageReport, SiteSnapshot } from '../core/types';
@@ -318,6 +319,48 @@ async function runDrill(
 }
 
 /* ------------------------------------------------------------------ */
+/* getSampleDraft                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The violating draft behind "Try the sample agent draft".
+ *
+ * The button used to call `invoke('getSampleDiff')`, which was never registered: the promise
+ * rejected, `.catch(() => null)` swallowed it, and the textarea stayed empty with no error shown.
+ * Generating the draft from the issue's own rules also means the judge sees their rule set fail,
+ * not a hardcoded fixture from someone else's site.
+ */
+async function getSampleDraft(
+  payload: { issueKey?: string },
+  context: ResolverContext,
+): Promise<{ ok: boolean; draft?: ReturnType<typeof buildSampleDraft>; message?: string }> {
+  const issueKey = issueKeyFrom(payload, context);
+  if (!issueKey) return { ok: false, message: 'No issue key supplied.' };
+
+  const { gateway } = await bundleFor(context);
+  const snapshot = await gateway.loadSnapshot(issueKey);
+  const compiled = compileContext(snapshot, issueKey);
+
+  if (compiled.invariants.length === 0) {
+    return {
+      ok: false,
+      message: `No rules govern ${issueKey}, so there is nothing for a sample draft to violate.`,
+    };
+  }
+
+  const draft = buildSampleDraft(compiled, snapshot, issueKey, new Date().toISOString());
+  if (!draft) {
+    return {
+      ok: false,
+      message:
+        `The rules on ${issueKey} have no expressible violation, so a sample draft would be theatre. ` +
+        'Run the self-test for the rule coverage instead.',
+    };
+  }
+  return { ok: true, draft };
+}
+
+/* ------------------------------------------------------------------ */
 /* seedSample / setMode / getMode                                      */
 /* ------------------------------------------------------------------ */
 
@@ -414,6 +457,9 @@ resolver.define('getPanel', ({ payload, context }) =>
 );
 resolver.define('verifyDiff', ({ payload, context }) =>
   verifyDiff((payload ?? {}) as never, context as ResolverContext),
+);
+resolver.define('getSampleDraft', ({ payload, context }) =>
+  getSampleDraft((payload ?? {}) as never, context as ResolverContext),
 );
 resolver.define('runDrill', ({ payload, context }) =>
   runDrill((payload ?? {}) as never, context as ResolverContext),

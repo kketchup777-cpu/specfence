@@ -245,3 +245,40 @@ test('the seeder writes as the installed user, never as the app', () => {
     'seeder call without asUser(): ' + bare.map((m) => m[0]).join(', '),
   );
 });
+
+/* --------------------- resolver contract for the UI --------------------- */
+
+test('every invoke() in the UI names a registered resolver', () => {
+  // The dead "Try the sample agent draft" button: it called invoke('getSampleDiff'), which was
+  // never registered. The promise rejected and `.catch(() => null)` swallowed it, so the button
+  // did nothing and reported nothing. A name mismatch is invisible at runtime by design.
+  // Strip comments so prose describing the old bug cannot be mistaken for a call.
+  const stripComments = (source: string) =>
+    source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const ui = stripComments(readFileSync(join(repoRoot, 'src', 'ui', 'app.js'), 'utf8'));
+  const forge = stripComments(readFileSync(join(repoRoot, 'src', 'forge', 'resolvers.ts'), 'utf8'));
+
+  const registered = new Set(
+    [...forge.matchAll(/resolver\.define\(\s*'([^']+)'/g)].map((match) => match[1]),
+  );
+  assert.ok(registered.size >= 7, `expected the resolver table to parse, got ${registered.size}`);
+
+  const called = new Set([...ui.matchAll(/invoke\(\s*'([^']+)'/g)].map((match) => match[1]));
+  assert.ok(called.size >= 4, `expected the UI to call resolvers, got ${called.size}`);
+
+  const missing = [...called].filter((name) => !registered.has(name));
+  assert.deepEqual(missing, [], `UI calls unregistered resolvers: ${missing.join(', ')}`);
+});
+
+test('the UI never swallows an invoke() rejection without saying so', () => {
+  // The same bug's second half: `.catch(() => null)` around an invoke hides a broken contract.
+  const ui = readFileSync(join(repoRoot, 'src', 'ui', 'app.js'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+  const silenced = [...ui.matchAll(/invoke\([^)]*\)\s*\.catch\(\s*\(\)\s*=>\s*null\s*\)/g)];
+  assert.deepEqual(
+    silenced.map((match) => match[0].slice(0, 80)),
+    [],
+    'an invoke() rejection must surface in the UI, not be replaced with null',
+  );
+});
