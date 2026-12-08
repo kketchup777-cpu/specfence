@@ -176,6 +176,9 @@ test('every route interpolation is an asserted or literal value', () => {
         const allowed =
           /^assertKey\(/.test(expr) ||
           /^encodeURIComponent\(/.test(expr) ||
+          // A query string is data, not path structure, so URLSearchParams is allowed and
+          // preferred over hand-encoding.
+          /^new URLSearchParams\(/.test(expr) ||
           /^[A-Za-z_$][A-Za-z0-9_$.]*$/.test(expr);
         if (!allowed) {
           findings.push(`${relative}: unvetted route interpolation \`\${${expr}}\``);
@@ -205,4 +208,40 @@ test('Teamwork Graph is called as a user with a GraphQL query, not a route', () 
   assert.ok(!/asApp\(\)\.requestTeamworkGraph/.test(source), 'TWG cannot be called as the app');
   // Curated queries only: no raw Cypher for a new app.
   assert.ok(!/cypherQuery/.test(source));
+});
+
+/* --------------------------- auth surface --------------------------- */
+
+test('Confluence is always read as the user, never as the app', () => {
+  // Live evidence: on specfence-dev, requestConfluence as the *app* returns 404 for
+  // /wiki/api/v2/spaces, while asUser() returns 200 with the real space list. Recording that here
+  // keeps a future "simplification" to asApp() from silently removing the panel's page reads.
+  const files = ['atlassian-gateway.ts', 'onboarding.ts'].map((name) =>
+    code(readFileSync(join(repoRoot, 'src', 'forge', name), 'utf8')),
+  );
+
+  for (const source of files) {
+    assert.ok(
+      !/asApp\(\)\s*\.\s*requestConfluence/.test(source),
+      'Confluence read is app-scoped; it 404s on a site where the app is not a member',
+    );
+  }
+
+  // Jira *reads* as the app are intentional and supported, so assert they remain rather than let a
+  // blanket rewrite push every call onto user tokens.
+  const gateway = files[0];
+  assert.match(gateway, /asApp\(\)[\s\S]{0,40}'jira'/);
+});
+
+test('the seeder writes as the installed user, never as the app', () => {
+  // Live evidence: createProject as the app returned 401 "You are not authenticated", and
+  // attributing a project or comment to the app instead of the person who pressed the button is
+  // wrong even when it would work.
+  const source = code(readFileSync(join(repoRoot, 'src', 'forge', 'onboarding.ts'), 'utf8'));
+  const bare = [...source.matchAll(/(?<!asUser\(\)\.)\brequest(Jira|Confluence)\(/g)];
+  assert.deepEqual(
+    bare.map((m) => m[0]),
+    [],
+    'seeder call without asUser(): ' + bare.map((m) => m[0]).join(', '),
+  );
 });

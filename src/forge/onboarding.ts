@@ -11,7 +11,7 @@
  * "done, open PAY-4" instead of leaving the judge to guess.
  */
 
-import { requestConfluence, requestJira, route } from '@forge/api';
+import { asUser, requestJira, route } from '@forge/api';
 
 import { assertKey, assertRoute } from './routes';
 
@@ -55,20 +55,36 @@ function siteHost(deps: SeedDeps): string | null {
 
 async function firstSpaceId(spaceKey: string): Promise<{ id: string; key: string } | null> {
   assertKey(spaceKey, 'firstSpaceId');
-  const res = await requestConfluence(
+  const res = await asUser().requestConfluence(
     assertRoute(route`/wiki/api/v2/spaces?keys=${spaceKey}`, 'spaces?keys'),
   );
-  if (!res.ok) return null;
+  // A bare `return null` here reads as "site has no space" and hides an HTTP status, which sent
+  // the empty-state message in entirely the wrong direction once already.
+  if (!res.ok) {
+    console.error(`[specfence] confluence /wiki/api/v2/spaces?keys=${spaceKey} -> ${res.status}`);
+    return null;
+  }
   const body = (await res.json()) as { results?: { id: string; key: string }[] };
   const hit = body.results?.[0];
+  console.log(`[specfence] space ${spaceKey}: ${body.results?.length ?? 0} match(es) -> ${hit?.id ?? 'none'}`);
   return hit ? { id: hit.id, key: hit.key } : null;
 }
 
 async function anySpaceId(): Promise<{ id: string; key: string } | null> {
-  const res = await requestConfluence(assertRoute(route`/wiki/api/v2/spaces?limit=25`, 'spaces list'));
-  if (!res.ok) return null;
+  // Confluence reads must run as the signed-in user: `requestConfluence` as the app returns 404
+  // for /wiki/api/v2/spaces on a site where the app has no Confluence membership, which reads as
+  // "this site has no spaces" and made seeding unreachable for exactly the judge who needs it.
+  const res = await asUser().requestConfluence(
+    assertRoute(route`/wiki/api/v2/spaces?limit=25`, 'spaces list'),
+  );
+  if (!res.ok) {
+    console.error(`[specfence] confluence /wiki/api/v2/spaces?limit=25 -> ${res.status}`);
+    return null;
+  }
   const body = (await res.json()) as { results?: { id: string; key: string; type?: string }[] };
+  console.log(`[specfence] confluence spaces visible: ${body.results?.length ?? 0}`);
   const hit = (body.results ?? []).find((s) => s.key !== '~personal') ?? body.results?.[0];
+  console.log(`[specfence] anySpaceId picked ${JSON.stringify(hit)}`);
   return hit ? { id: hit.id, key: hit.key } : null;
 }
 
@@ -76,7 +92,7 @@ async function findProject(preferred: string): Promise<string | null> {
   // The search query is free text, so it is encoded as a value rather than asserted as an
   // identifier: it may legitimately contain spaces, and it never contains path structure.
   const query = encodeURIComponent(preferred.replace(/[/\\?#&=%]/g, ' ').trim());
-  const res = await requestJira(
+  const res = await asUser().requestJira(
     assertRoute(route`/rest/api/3/project/search?query=${query}&maxResults=50`, 'project search'),
   );
   if (!res.ok) return null;
@@ -98,7 +114,7 @@ async function createProject(
   name: string,
   leadAccountId: string,
 ): Promise<{ key: string } | { error: string }> {
-  const res = await requestJira(assertRoute(route`/rest/api/3/project`, 'create project'), {
+  const res = await asUser().requestJira(assertRoute(route`/rest/api/3/project`, 'create project'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
@@ -212,7 +228,8 @@ export async function seedSampleWorkspace(
 
   // Idempotency: read existing titles once instead of probing per page.
   const existing = new Map<string, string>();
-  const listing = await requestConfluence(
+  // Same reason as the space lookup: page reads are user-scoped here.
+  const listing = await asUser().requestConfluence(
     assertRoute(route`/wiki/api/v2/spaces/${assertKey(space.id, 'space pages')}/pages?limit=250`, 'space pages'),
   );
   if (listing.ok) {
@@ -227,7 +244,7 @@ export async function seedSampleWorkspace(
       skipped.push(`page exists: ${page.title}`);
       continue;
     }
-    const res = await requestConfluence(assertRoute(route`/wiki/api/v2/pages`, 'create page'), {
+    const res = await asUser().requestConfluence(assertRoute(route`/wiki/api/v2/pages`, 'create page'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
@@ -248,7 +265,7 @@ export async function seedSampleWorkspace(
   const pageIdMap = new Map(createdPages.map((p) => [p.fixtureId, p.liveId]));
 
   for (const issue of plan.issues) {
-    const res = await requestJira(assertRoute(route`/rest/api/3/issue`, 'create issue'), {
+    const res = await asUser().requestJira(assertRoute(route`/rest/api/3/issue`, 'create issue'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
@@ -273,7 +290,7 @@ export async function seedSampleWorkspace(
       const liveId = pageIdMap.get(fixturePageId);
       if (!liveId) continue;
       const page = createdPages.find((p) => p.liveId === liveId);
-      const link = await requestJira(
+      const link = await asUser().requestJira(
         assertRoute(route`/rest/api/3/issue/${assertKey(created.key, 'remote link')}/remotelink`, 'remote link'),
         {
         method: 'POST',
@@ -297,7 +314,7 @@ export async function seedSampleWorkspace(
       const from = issueKeyMap.get(issue.key);
       const to = issueKeyMap.get(link.key);
       if (!from || !to) continue;
-      const res = await requestJira(assertRoute(route`/rest/api/3/issueLink`, 'issue link'), {
+      const res = await asUser().requestJira(assertRoute(route`/rest/api/3/issueLink`, 'issue link'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

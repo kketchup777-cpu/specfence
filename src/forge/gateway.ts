@@ -39,6 +39,8 @@ export interface ContextGateway {
 
   /** Loads everything (demo seeding / catalogue views). */
   loadFullSnapshot(): Promise<SiteSnapshot>;
+  /** Page-first projection: the page plus the issues that cite it (byline path). */
+  loadPageSnapshot(pageId: string): Promise<SiteSnapshot>;
 
   /** Reads a Confluence page body as ADF. */
   getPage(pageId: string): Promise<ConfluencePage | null>;

@@ -167,7 +167,16 @@ export function emptyPanel(
   state: 'error' | 'no-context',
   code: string,
   message: string,
-  extras: { issueKey?: string | null; mode?: 'live' | 'sample' } = {},
+  extras: {
+    issueKey?: string | null;
+    mode?: 'live' | 'sample';
+    /**
+     * Whether the viewer can run the seeder. A `no-context` panel without this is a dead end:
+     * the whole point of the empty state is to offer a way out, and a judge installing from a
+     * link cannot run a CLI action.
+     */
+    canSeed?: boolean;
+  } = {},
 ) {
   return {
     ok: state !== 'error',
@@ -181,7 +190,7 @@ export function emptyPanel(
     receipts: [],
     selected: null,
     chain: { length: 0, intact: true, brokenAt: null },
-    canSeed: false,
+    canSeed: Boolean(extras.canSeed),
     hasSample: false,
     contextDiagnostics: [],
     report: null,

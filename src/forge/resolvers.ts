@@ -142,7 +142,14 @@ async function getPanel(
 
   if (!snapshot.jira.issues.some((i) => i.key === issueKey)) {
     // The honesty case: an issue the app has never seen must say so, never show PAY-4.
-    return emptyPanel('no-context', 'ISSUE_NOT_FOUND', '', { issueKey, mode });
+    // A site with no linked ADR is exactly when the seeder is useful, so the empty state must
+    // offer it. `canSeed` was previously hardcoded false here, which made the button unreachable
+    // for the only audience that needs it.
+    return emptyPanel('no-context', 'ISSUE_NOT_FOUND', '', {
+      issueKey,
+      mode,
+      canSeed: mode === 'live',
+    });
   }
 
   let compiled: CompileResult;
@@ -330,7 +337,9 @@ async function getPageRules(
   if (!pageId) return { ok: false, error: 'NO_PAGE', message: 'No page id supplied.' };
 
   const { gateway, mode } = await bundleFor(context);
-  const snapshot = await gateway.loadFullSnapshot();
+  // Page-first: the byline asks which issues cite this page, which is the reverse of the panel's
+  // question and cannot be answered from an empty projection.
+  const snapshot = await gateway.loadPageSnapshot(pageId);
   const page = snapshot.confluence.pages.find((p) => p.id === pageId);
 
   if (!page) {

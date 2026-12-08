@@ -118,7 +118,11 @@ function getPanel(payload: Record<string, unknown>) {
     });
   }
   if (forced === 'no-context') {
-    return emptyPanel('no-context', 'ISSUE_NOT_FOUND', '', { issueKey, mode: 'sample' });
+    return emptyPanel('no-context', 'ISSUE_NOT_FOUND', '', {
+      issueKey,
+      mode: 'sample',
+      canSeed: true,
+    });
   }
 
   const compiled = compileContext(demoSnapshot, issueKey);

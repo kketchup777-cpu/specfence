@@ -25,8 +25,7 @@
 import { route } from '@forge/api';
 
 import { assertKey, assertRoute, routeLabel, type ForgeRoute } from './routes';
-
-export { assertKey } from './routes';
+import { parseAdrHeader } from '../core/compiler';
 import type { ContextGateway } from './gateway';
 import type {
   AdfDocument,
@@ -36,6 +35,8 @@ import type {
   TeamworkGraph,
   TwgGoal,
 } from '../core/types';
+
+export { assertKey } from './routes';
 
 export interface ForgeApiLike {
   asApp(): ForgeClient;
@@ -205,7 +206,9 @@ export class AtlassianGateway implements ContextGateway {
     try {
       assertKey(pageId, 'getPage');
       const target = route`/wiki/api/v2/pages/${pageId}?body-format=atlas_doc_format`;
-      const raw = (await this.fetchJson(this.api.asApp(), 'confluence', target)) as {
+      // Confluence as the app 404s on /wiki/api/v2 on a site where the app is not a member; the
+      // read has to be the viewer's. Jira as the app is fine and keeps working with no user token.
+      const raw = (await this.fetchJson(this.api.asUser(), 'confluence', target)) as {
         id: string;
         title: string;
         version?: { number?: number; createdAt?: string };
@@ -239,7 +242,7 @@ export class AtlassianGateway implements ContextGateway {
     try {
       assertKey(pageId, 'pageHistoryInstant');
       const target = route`/wiki/rest/api/content/${pageId}/version`;
-      const versions = (await this.fetchJson(this.api.asApp(), 'confluence', target)) as {
+      const versions = (await this.fetchJson(this.api.asUser(), 'confluence', target)) as {
         results?: { when?: string }[];
       };
       const latest = (versions.results ?? []).slice(-1)[0];
@@ -381,6 +384,55 @@ export class AtlassianGateway implements ContextGateway {
     };
   }
 
+  /**
+   * Everything a *page* needs: the page itself, plus any issue that cites it.
+   *
+   * Links are one-directional in Jira (an issue points at a page), but the byline asks the
+   * opposite question, so the issues have to be found by search. Previously this returned an
+   * empty projection, which made every page claim "no rules" no matter what it authored.
+   */
+  async loadPageSnapshot(pageId: string): Promise<SiteSnapshot> {
+    assertKey(pageId, 'loadPageSnapshot');
+
+    const page = await this.getPage(pageId);
+    const pages = page ? [page] : [];
+
+    // `adr-<topic>` labels are how a page governs issues without a remote link, so both matter.
+    const candidateKeys = new Set<string>();
+    for (const label of adrLabelsFor(page, this.config.now)) {
+      const target = route`/rest/api/3/search/jql?${label.query}`;
+      try {
+        const found = (await this.fetchJson(this.api.asApp(), 'jira', target)) as {
+          issues?: { key: string }[];
+        };
+        for (const issue of found.issues ?? []) candidateKeys.add(issue.key);
+      } catch (error) {
+        console.log(`[specfence] page issue search failed for ${label.label}: ${(error as Error).message}`);
+      }
+    }
+
+    const issues: JiraIssue[] = [];
+    for (const key of candidateKeys) {
+      try {
+        const issue = await this.loadIssue(key);
+        // Search is fuzzy (labels are shared); keep only issues that actually resolve to this page.
+        if (issue.adrPageIds.includes(pageId) || (page && governsByLabel(issue, page, this.config.now))) {
+          issues.push(issue);
+        }
+      } catch (error) {
+        console.log(`[specfence] page issue ${key} unreadable: ${(error as Error).message}`);
+      }
+    }
+
+    return {
+      site: { cloudId: this.config.cloudId, key: 'atlassian', name: 'Atlassian Cloud' },
+      now: this.config.now,
+      confluence: { spaceKey: pages[0]?.spaceKey ?? this.config.spaceKey ?? '', pages },
+      jira: { issues },
+      twg: emptyTwg(),
+    };
+  }
+
   async loadFullSnapshot(): Promise<SiteSnapshot> {
     return {
       site: { cloudId: this.config.cloudId, key: 'atlassian', name: 'Atlassian Cloud' },
@@ -444,4 +496,37 @@ async function safeText(res: Response): Promise<string> {
   } catch {
     return '';
   }
+}
+
+/**
+ * The `adr-<topic>` label a page publishes, parsed from the page itself.
+ *
+ * Reuses the compiler's own ADR header parser rather than re-deriving the topic, so the byline
+ * and the gate can never disagree about which issues a page governs.
+ */
+function adrLabelsFor(page: ConfluencePage | null, now: string): { label: string; query: URLSearchParams }[] {
+  if (!page) return [];
+  const header = parseAdrHeader(
+    page.body,
+    { site: { cloudId: '', key: '', name: '' }, now, confluence: { spaceKey: '', pages: [] }, jira: { issues: [] }, twg: emptyTwg() },
+    page.id,
+  );
+  if (!header.topic) return [];
+  const label = `adr-${header.topic.toLowerCase()}`;
+  // JQL is a free-text query, so it goes through URLSearchParams: `route` encodes a URLSearchParams
+  // as a whole query string. Hand-encoding it would be the same class of bug as building the path
+  // by hand, so the test below forbids encodeURIComponent inside a route.
+  return [
+    {
+      label,
+      query: new URLSearchParams({ jql: `labels = "${label}"`, fields: 'key', maxResults: '50' }),
+    },
+  ];
+}
+
+/** True when the issue carries the label this ADR publishes, even without a remote link. */
+function governsByLabel(issue: JiraIssue, page: ConfluencePage, now: string): boolean {
+  const labels = adrLabelsFor(page, now);
+  const lowered = issue.labels.map((l) => l.toLowerCase());
+  return labels.some((entry) => lowered.includes(entry.label));
 }

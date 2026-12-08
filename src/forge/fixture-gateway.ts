@@ -65,6 +65,12 @@ export class FixtureGateway implements ContextGateway {
     );
   }
 
+  async loadPageSnapshot(pageId: string): Promise<SiteSnapshot> {
+    const pages = this.data.confluence.pages.filter((p) => p.id === pageId);
+    const issues = this.data.jira.issues.filter((i) => i.adrPageIds.includes(pageId));
+    return { ...this.data, confluence: { ...this.data.confluence, pages }, jira: { issues } };
+  }
+
   async loadFullSnapshot(): Promise<SiteSnapshot> {
     return { ...this.data, now: this.now };
   }

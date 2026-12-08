@@ -272,3 +272,63 @@ test('compiling an unknown issue yields no invariants', () => {
   assert.equal(compiled.ok, false);
   assert.equal(compiled.invariants.length, 0);
 });
+
+test('the byline projection is page-first, not empty', () => {
+  // Shipped bug: loadFullSnapshot returned empty pages and issues in live mode, so every ADR page
+  // claimed "no rules" even though the gate compiled ten rules from it for the linked issue.
+  const pageId = 'page-auth';
+  const snapshot = demoSnapshotWithPage(pageId);
+  const gateway = new FixtureGateway(snapshot);
+
+  return gateway.loadPageSnapshot(pageId).then((projected) => {
+    assert.equal(projected.confluence.pages.length, 1, 'the page itself must be projected');
+    assert.equal(projected.confluence.pages[0].id, pageId);
+    assert.ok(projected.jira.issues.length >= 1, 'issues citing the page must be projected');
+  });
+});
+
+/** Minimal snapshot: one ADR page citing one issue, enough to exercise the projection. */
+function demoSnapshotWithPage(pageId: string) {
+  return {
+    site: { cloudId: 'cloud', key: 'site', name: 'Site' },
+    now: '2026-12-08T00:00:00.000Z',
+    confluence: {
+      spaceKey: 'MFS',
+      pages: [
+        {
+          id: pageId,
+          title: 'ADR-AUTH-03: Auth',
+          version: 1,
+          updatedAt: '2026-12-01T00:00:00.000Z',
+          body: {
+            type: 'doc',
+            version: 1,
+            content: [
+              {
+                type: 'table',
+                content: [
+                  { type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ADR ID' }] }] }, { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ADR-AUTH-03' }] }] }] },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    jira: {
+      issues: [
+        {
+          key: 'PAY-2',
+          summary: 'Rate limiting',
+          issueType: 'Task',
+          status: 'To Do',
+          projectKey: 'PAY',
+          adrPageIds: [pageId],
+          links: [],
+          labels: [],
+        },
+      ],
+    },
+    twg: { goals: [], teams: [], pageOwners: [], available: true },
+  } as never;
+}
