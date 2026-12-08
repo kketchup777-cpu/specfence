@@ -9,6 +9,13 @@ dist/
 # but transient review output is not.
 demo/*.local.json
 
+# `manifest.yml` ships `skills/spec-verification` as a rovo:skill resource and eval.sh requires
+# it to exist, so it must be tracked. Several machines and agents carry a global `skills/`
+# ignore rule (for assistant skill folders), which silently dropped it from the last commits
+# and would break a fresh clone. Negate it here regardless of the machine's global ignore.
+!skills/
+!skills/**
+
 # emitted by `forge build` / tsc; must never sit next to the sources or `forge lint` trips
 src/**/*.js.tmp
 build/.tsc/
