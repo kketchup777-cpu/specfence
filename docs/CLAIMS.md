@@ -46,6 +46,8 @@ Reproduce: `npm test` (151 tests) and `./eval.sh` (17 gates).
 | The org grants every scope without a manual approval step | install listed all 13 scopes (incl. `read:graph:*`) and completed |
 | A real Jira project and issue exist for the demo | `PAY` / `PAY-1` on specfence-dev |
 | A product event reaches the app | tunnel log: `invocation: 6b1745ae… forge/actions.consumerHandler` |
+| Every installation is current on both sites | `forge install list`: specfence-dev Jira v5 / Confluence v5; production v3 on both; one-atlas-vfan v3 on both — all `Up-to-date` |
+| Forge validates module requirements at install time | Adding a `jira:globalPage` module made `forge install` fail for missing scopes, then succeed once reverted. So a module that Forge considers invalid cannot install silently — the panel's absence is not an ignored manifest error. |
 
 **Not yet verified on the live site:** the issue panel did not appear in Jira's issue view. Jira's
 own roster query returned `uiModifications: []`, so no Forge UI module was offered for the issue —
@@ -75,9 +77,14 @@ blocker, not a code path that can be asserted: see "Open blockers" below.
    production install, after a clean reinstall, and with a panel-only manifest. Ruled out: manifest
    schema (`forge lint` clean), resource packaging (three hosted resources uploaded), installation
    (4 installations, `Up-to-date`), scopes (granted), icon form, and Rovo Preview modules.
-   Likely remaining causes: the site was provisioned outside `forge site provision`, or an org
-   policy governs Forge UI. Next step is a Forge-provisioned demo site
-   (`one-atlas-vfan.atlassian.net`, already installed) signed in as the entrant.
+   Further ruled out: the account is a site **admin** (`ADMINISTER: true`); the install is scoped
+   to `workspace/fec0fd4c-…` rather than the whole site; and Forge does reject invalid modules at
+   install time (proved with a temporary `jira:globalPage`), so the module is not being silently
+   dropped as malformed.
+   Most likely remaining cause: the site was created outside `forge site provision`, so the
+   workspace-level Forge UI registration never happened. Next step is a Forge-provisioned demo
+   site — `one-atlas-vfan.atlassian.net` already has the app installed in production — signed in
+   as the entrant (it requires its own login).
 2. **Teamwork Graph goal data.** Needs an *At risk* goal linked to the seeded issue so
    `INV-GOAL-*` can appear from live data.
 3. **Rovo enablement.** Unknown whether this site has Rovo; needed for the agent/skill/MCP beats.
