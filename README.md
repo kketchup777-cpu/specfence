@@ -1,6 +1,6 @@
 # SpecFence
 
-**[Watch the 3:04 demo video →](https://youtu.be/ICvucTcgNKw)**
+**[Watch the 3:05 demo video →](https://youtu.be/yD_r09cuI6M)**
 
 **Checks agent-written code against the decisions your team already wrote down.**
 

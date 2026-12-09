@@ -268,7 +268,7 @@ work. A brand-new site with no Confluence space gets the empty state, which is t
 
 ## Video
 
-YouTube (public, 3:04): https://youtu.be/ICvucTcgNKw. Script: `docs/DEMO.md`.
+YouTube (public, 3:05): https://youtu.be/yD_r09cuI6M (20s motion hook + live Production captures + Kokoro v1.0 neural TTS). Script: `docs/DEMO.md`.
 
 ## Honest limitations (include these in the description)
 
