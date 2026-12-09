@@ -85,8 +85,6 @@ export function layoutFence(checks, options = {}) {
   const postWidth = narrow ? 6 : POST_WIDTH;
   const postGap = narrow ? 9 : mid ? 12 : POST_GAP;
   const bayGap = narrow ? 18 : BAY_GAP;
-  const labelHeight = 18;
-  const groundY = labelHeight + POST_HEIGHT.blocker + 8;
 
   /**
    * Left inset.
@@ -101,11 +99,12 @@ export function layoutFence(checks, options = {}) {
     .filter((check) => check.verdict === 'fail')
     .map((check) => (narrow ? String(check.invariantId).replace(/^INV-/, '') : check.invariantId));
   const widestLabel = labelled.reduce((max, label) => Math.max(max, label.length), 0);
-  // 10px mono is ~6.1px/char; half the label must fit to the left of the first post centre.
-  const padLeft = Math.ceil((widestLabel * 6.1) / 2) + postWidth;
+  // 10px mono with 0.02em tracking is ~6.4px/char; half the label must fit to the left of the first post centre.
+  const padLeft = Math.ceil((widestLabel * 6.4) / 2) + postWidth + 4;
 
+  // First pass: place bays and posts horizontally so we can pack breach labels without collision.
   let cursor = padLeft;
-  const laidOutBays = ordered.map((bay, bayIndex) => {
+  const prelimBays = ordered.map((bay, bayIndex) => {
     const x0 = cursor;
     const posts = bay.posts.map((check, i) => {
       const height = POST_HEIGHT[check.severity] ?? POST_HEIGHT.major;
@@ -115,9 +114,6 @@ export function layoutFence(checks, options = {}) {
         x,
         width: postWidth,
         height,
-        // Posts stand on the ground: a shorter post is shorter, not raised.
-        top: groundY - height,
-        bottom: groundY,
         verdict: check.verdict,
         snapped: check.verdict === 'fail',
         severity: check.severity,
@@ -134,13 +130,6 @@ export function layoutFence(checks, options = {}) {
     const railStart = first.x;
     const railEnd = last.x + postWidth;
 
-    /**
-     * Rails break around every snapped post (DESIGN.md §1.1).
-     *
-     * A snapped post at a bay edge still needs the rail visibly absent beside it, so a break at
-     * the start or the end produces no segment there rather than a stale one covering the post.
-     * Each snapped post therefore contributes at most one left and one right termination.
-     */
     const segments = [];
     let segmentStart = railStart;
     for (const post of posts) {
@@ -169,7 +158,65 @@ export function layoutFence(checks, options = {}) {
     };
   });
 
-  const totalWidth = Math.max(0, cursor - bayGap);
+  // Pack breach labels across ALL bays into non-overlapping horizontal rows above the tallest post.
+  const LABEL_CHAR_PX = 6.4;
+  const LABEL_PAD_PX = 8;
+  const LABEL_ROW_STEP = 14;
+  const rowRightEdges = [];
+  const packedLabels = [];
+  let maxLabelRight = 0;
+
+  for (const bay of prelimBays) {
+    for (const post of bay.posts) {
+      if (!post.snapped) continue;
+      const cx = post.x + post.width / 2;
+      const boxW = Math.ceil(post.label.length * LABEL_CHAR_PX) + LABEL_PAD_PX;
+      const left = cx - boxW / 2;
+      const right = cx + boxW / 2;
+      let row = 0;
+      while (row < rowRightEdges.length && left < rowRightEdges[row] + 6) {
+        row += 1;
+      }
+      rowRightEdges[row] = right;
+      if (right > maxLabelRight) maxLabelRight = right;
+      packedLabels.push({
+        invariantId: post.invariantId,
+        label: post.label,
+        x: cx,
+        row,
+        left,
+        right,
+        post,
+      });
+    }
+  }
+
+  const labelRows = rowRightEdges.length;
+  const labelHeight = labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 10);
+  const groundY = labelHeight + POST_HEIGHT.blocker + 8;
+
+  const laidOutBays = prelimBays.map((bay) => ({
+    ...bay,
+    posts: bay.posts.map((post) => ({
+      ...post,
+      // Posts stand on the ground: a shorter post is shorter, not raised.
+      top: groundY - post.height,
+      bottom: groundY,
+    })),
+  }));
+
+  const breachLabels = packedLabels.map((item) => ({
+    invariantId: item.invariantId,
+    label: item.label,
+    x: item.x,
+    y: groundY - POST_HEIGHT.blocker - 7 - item.row * LABEL_ROW_STEP,
+    row: item.row,
+    postTop: groundY - item.post.height,
+    left: item.left,
+    right: item.right,
+  }));
+
+  const totalWidth = Math.max(0, cursor - bayGap, Math.ceil(maxLabelRight) + 6);
   const broken = laidOutBays.flatMap((bay) => bay.posts.filter((p) => p.snapped));
 
   return {
@@ -182,6 +229,7 @@ export function layoutFence(checks, options = {}) {
     bays: laidOutBays,
     posts: laidOutBays.flatMap((bay) => bay.posts),
     broken,
+    breachLabels,
     counts: {
       total: (checks ?? []).length,
       broken: broken.length,

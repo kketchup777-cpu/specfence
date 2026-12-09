@@ -6189,13 +6189,11 @@ function layoutFence(checks, options = {}) {
   const postWidth = narrow ? 6 : POST_WIDTH;
   const postGap = narrow ? 9 : mid ? 12 : POST_GAP;
   const bayGap = narrow ? 18 : BAY_GAP;
-  const labelHeight = 18;
-  const groundY = labelHeight + POST_HEIGHT.blocker + 8;
   const labelled = [...bays.values()].flatMap((bay) => bay.posts).filter((check) => check.verdict === "fail").map((check) => narrow ? String(check.invariantId).replace(/^INV-/, "") : check.invariantId);
   const widestLabel = labelled.reduce((max, label) => Math.max(max, label.length), 0);
-  const padLeft = Math.ceil(widestLabel * 6.1 / 2) + postWidth;
+  const padLeft = Math.ceil(widestLabel * 6.4 / 2) + postWidth + 4;
   let cursor = padLeft;
-  const laidOutBays = ordered.map((bay, bayIndex) => {
+  const prelimBays = ordered.map((bay, bayIndex) => {
     const x0 = cursor;
     const posts = bay.posts.map((check, i) => {
       const height = POST_HEIGHT[check.severity] ?? POST_HEIGHT.major;
@@ -6205,9 +6203,6 @@ function layoutFence(checks, options = {}) {
         x,
         width: postWidth,
         height,
-        // Posts stand on the ground: a shorter post is shorter, not raised.
-        top: groundY - height,
-        bottom: groundY,
         verdict: check.verdict,
         snapped: check.verdict === "fail",
         severity: check.severity,
@@ -6245,7 +6240,59 @@ function layoutFence(checks, options = {}) {
       breachCount: posts.filter((p) => p.snapped).length
     };
   });
-  const totalWidth = Math.max(0, cursor - bayGap);
+  const LABEL_CHAR_PX = 6.4;
+  const LABEL_PAD_PX = 8;
+  const LABEL_ROW_STEP = 14;
+  const rowRightEdges = [];
+  const packedLabels = [];
+  let maxLabelRight = 0;
+  for (const bay of prelimBays) {
+    for (const post of bay.posts) {
+      if (!post.snapped) continue;
+      const cx = post.x + post.width / 2;
+      const boxW = Math.ceil(post.label.length * LABEL_CHAR_PX) + LABEL_PAD_PX;
+      const left = cx - boxW / 2;
+      const right = cx + boxW / 2;
+      let row = 0;
+      while (row < rowRightEdges.length && left < rowRightEdges[row] + 6) {
+        row += 1;
+      }
+      rowRightEdges[row] = right;
+      if (right > maxLabelRight) maxLabelRight = right;
+      packedLabels.push({
+        invariantId: post.invariantId,
+        label: post.label,
+        x: cx,
+        row,
+        left,
+        right,
+        post
+      });
+    }
+  }
+  const labelRows = rowRightEdges.length;
+  const labelHeight = labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 10);
+  const groundY = labelHeight + POST_HEIGHT.blocker + 8;
+  const laidOutBays = prelimBays.map((bay) => ({
+    ...bay,
+    posts: bay.posts.map((post) => ({
+      ...post,
+      // Posts stand on the ground: a shorter post is shorter, not raised.
+      top: groundY - post.height,
+      bottom: groundY
+    }))
+  }));
+  const breachLabels = packedLabels.map((item) => ({
+    invariantId: item.invariantId,
+    label: item.label,
+    x: item.x,
+    y: groundY - POST_HEIGHT.blocker - 7 - item.row * LABEL_ROW_STEP,
+    row: item.row,
+    postTop: groundY - item.post.height,
+    left: item.left,
+    right: item.right
+  }));
+  const totalWidth = Math.max(0, cursor - bayGap, Math.ceil(maxLabelRight) + 6);
   const broken = laidOutBays.flatMap((bay) => bay.posts.filter((p) => p.snapped));
   return {
     width: totalWidth,
@@ -6257,6 +6304,7 @@ function layoutFence(checks, options = {}) {
     bays: laidOutBays,
     posts: laidOutBays.flatMap((bay) => bay.posts),
     broken,
+    breachLabels,
     counts: {
       total: (checks ?? []).length,
       broken: broken.length,
@@ -6600,19 +6648,6 @@ ${String(post.check.reason ?? "").slice(0, 120)}`;
       });
       svg.appendChild(group);
     }
-    let staggerIndex = 0;
-    for (const post of bay.posts.filter((p) => p.snapped)) {
-      const y = post.top - 5 - staggerIndex % 2 * 12;
-      const label = svgEl("text", {
-        x: post.x + post.width / 2,
-        y,
-        class: "sf-breach-label",
-        "text-anchor": "middle"
-      });
-      label.textContent = post.label;
-      svg.appendChild(label);
-      staggerIndex += 1;
-    }
     const bayLabel2 = svgEl("text", {
       x: bay.x0,
       y: layout.groundY + 14,
@@ -6623,6 +6658,27 @@ ${String(post.check.reason ?? "").slice(0, 120)}`;
     bayTitle.textContent = bay.fullLabel;
     bayLabel2.appendChild(bayTitle);
     svg.appendChild(bayLabel2);
+  }
+  for (const bl of layout.breachLabels ?? []) {
+    if (bl.y + 4 < bl.postTop - 4) {
+      svg.appendChild(
+        svgEl("line", {
+          x1: bl.x,
+          y1: bl.y + 3,
+          x2: bl.x,
+          y2: bl.postTop - 3,
+          class: "sf-breach-leader"
+        })
+      );
+    }
+    const label = svgEl("text", {
+      x: bl.x,
+      y: bl.y,
+      class: "sf-breach-label",
+      "text-anchor": "middle"
+    });
+    label.textContent = bl.label;
+    svg.appendChild(label);
   }
   if (drill) {
     for (const dot of drill.dots) {
@@ -6792,6 +6848,11 @@ function header(panel) {
     })
   ]);
 }
+function formatAuthor(author) {
+  if (!author) return "unknown";
+  if (String(author).startsWith("forge-user:")) return "Jira user";
+  return String(author);
+}
 function submissionBar(panel) {
   const receipts = panel.receipts ?? [];
   const selected = panel.selected?.receipt?.receiptId ?? "";
@@ -6799,7 +6860,7 @@ function submissionBar(panel) {
     (receipt) => el("option", {
       value: receipt.receiptId,
       selected: receipt.receiptId === selected,
-      text: `${receipt.author ?? "unknown"} \xB7 ${relTime(receipt.evaluatedAt)} \xB7 ${receipt.verdict}`
+      text: `${formatAuthor(receipt.author)} \xB7 ${relTime(receipt.evaluatedAt)} \xB7 ${receipt.verdict}`
     })
   );
   const select = el(

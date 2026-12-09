@@ -210,6 +210,12 @@ body {
   letter-spacing: 0.02em;
 }
 
+.sf-breach-leader {
+  stroke: var(--sf-breach);
+  stroke-width: 1;
+  opacity: 0.35;
+}
+
 .sf-bay-label {
   fill: var(--sf-muted);
   font: 500 11px/14px var(--sf-sans);

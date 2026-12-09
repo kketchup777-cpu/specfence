@@ -297,21 +297,6 @@ function renderFence(panel, report) {
       svg.appendChild(group);
     }
 
-    // Breach labels above snapped posts.
-    let staggerIndex = 0;
-    for (const post of bay.posts.filter((p) => p.snapped)) {
-      const y = post.top - 5 - (staggerIndex % 2) * 12;
-      const label = svgEl('text', {
-        x: post.x + post.width / 2,
-        y,
-        class: 'sf-breach-label',
-        'text-anchor': 'middle',
-      });
-      label.textContent = post.label;
-      svg.appendChild(label);
-      staggerIndex += 1;
-    }
-
     // Bay label under the ground.
     const bayLabel = svgEl('text', {
       x: bay.x0,
@@ -323,6 +308,29 @@ function renderFence(panel, report) {
     bayTitle.textContent = bay.fullLabel;
     bayLabel.appendChild(bayTitle);
     svg.appendChild(bayLabel);
+  }
+
+  // Collision-free breach labels across all bays, with subtle leaders for upper rows.
+  for (const bl of layout.breachLabels ?? []) {
+    if (bl.y + 4 < bl.postTop - 4) {
+      svg.appendChild(
+        svgEl('line', {
+          x1: bl.x,
+          y1: bl.y + 3,
+          x2: bl.x,
+          y2: bl.postTop - 3,
+          class: 'sf-breach-leader',
+        }),
+      );
+    }
+    const label = svgEl('text', {
+      x: bl.x,
+      y: bl.y,
+      class: 'sf-breach-label',
+      'text-anchor': 'middle',
+    });
+    label.textContent = bl.label;
+    svg.appendChild(label);
   }
 
   /* --------------------------- drill overlay --------------------------- */
@@ -512,6 +520,12 @@ function header(panel) {
   ]);
 }
 
+function formatAuthor(author) {
+  if (!author) return 'unknown';
+  if (String(author).startsWith('forge-user:')) return 'Jira user';
+  return String(author);
+}
+
 function submissionBar(panel) {
   const receipts = panel.receipts ?? [];
   const selected = panel.selected?.receipt?.receiptId ?? '';
@@ -520,7 +534,7 @@ function submissionBar(panel) {
     el('option', {
       value: receipt.receiptId,
       selected: receipt.receiptId === selected,
-      text: `${receipt.author ?? 'unknown'} · ${relTime(receipt.evaluatedAt)} · ${receipt.verdict}`,
+      text: `${formatAuthor(receipt.author)} · ${relTime(receipt.evaluatedAt)} · ${receipt.verdict}`,
     }),
   );
 

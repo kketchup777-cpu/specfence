@@ -295,3 +295,39 @@ test('the fence renders inside the container at narrow widths without overflow',
   const narrowLabel = narrow.broken[0].label;
   assert.ok(!narrowLabel.startsWith('INV-'), `narrow labels drop the prefix, got ${narrowLabel}`);
 });
+
+test('dense multi-bay breach labels never overlap or clip out of bounds', () => {
+  const checks = [
+    { invariantId: 'INV-AUTH-01', severity: 'blocker', verdict: 'fail', title: 'r1', citation: { type: 'confluence-page', id: 'p1', title: 'ADR-AUTH-03: Auth', detail: 'v1' } },
+    { invariantId: 'INV-AUTH-02', severity: 'blocker', verdict: 'fail', title: 'r2', citation: { type: 'confluence-page', id: 'p1', title: 'ADR-AUTH-03: Auth', detail: 'v1' } },
+    { invariantId: 'INV-AUTH-03', severity: 'blocker', verdict: 'fail', title: 'r3', citation: { type: 'confluence-page', id: 'p1', title: 'ADR-AUTH-03: Auth', detail: 'v1' } },
+    { invariantId: 'INV-CHECK-01', severity: 'major', verdict: 'fail', title: 'r4', citation: { type: 'confluence-page', id: 'p1', title: 'ADR-AUTH-03: Auth', detail: 'v1' } },
+    { invariantId: 'INV-CHECK-02', severity: 'major', verdict: 'fail', title: 'r5', citation: { type: 'confluence-page', id: 'p1', title: 'ADR-AUTH-03: Auth', detail: 'v1' } },
+    { invariantId: 'INV-DATA-01', severity: 'blocker', verdict: 'fail', title: 'r6', citation: { type: 'confluence-page', id: 'p2', title: 'ADR-DATA-02: Data', detail: 'v1' } },
+    { invariantId: 'INV-DATA-02', severity: 'blocker', verdict: 'fail', title: 'r7', citation: { type: 'confluence-page', id: 'p2', title: 'ADR-DATA-02: Data', detail: 'v1' } },
+    { invariantId: 'INV-DATA-03', severity: 'major', verdict: 'fail', title: 'r8', citation: { type: 'confluence-page', id: 'p2', title: 'ADR-DATA-02: Data', detail: 'v1' } },
+    { invariantId: 'INV-LINK-01', severity: 'blocker', verdict: 'fail', title: 'r9', citation: { type: 'jira-issue', id: 'PAY-3', title: 'PAY-3: Rotate keys', detail: '' } },
+  ];
+
+  for (const width of [640, 480, 390]) {
+    const layout = layoutFence(checks, { width });
+    assert.equal(layout.breachLabels.length, 9);
+    for (const bl of layout.breachLabels) {
+      assert.ok(bl.left >= 0, `label ${bl.label} clips left at width=${width}: ${bl.left}`);
+      assert.ok(bl.right <= layout.width, `label ${bl.label} clips right at width=${width}: ${bl.right} > ${layout.width}`);
+      assert.ok(bl.y >= 10, `label ${bl.label} clips top at width=${width}: y=${bl.y}`);
+      assert.ok(bl.y < layout.groundY - POST_HEIGHT.blocker, `label ${bl.label} collides with blocker post`);
+    }
+    for (let i = 0; i < layout.breachLabels.length; i++) {
+      for (let j = i + 1; j < layout.breachLabels.length; j++) {
+        const a = layout.breachLabels[i];
+        const b = layout.breachLabels[j];
+        if (a.row !== b.row) continue;
+        assert.ok(
+          a.right <= b.left || b.right <= a.left,
+          `labels ${a.label} and ${b.label} overlap on row ${a.row} at width=${width}`,
+        );
+      }
+    }
+  }
+});
