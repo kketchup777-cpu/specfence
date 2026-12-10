@@ -24,16 +24,16 @@ because the app requests the Teamwork Graph scopes. Judge-facing walkthrough:
 - **No remotes, no external fetch.** The manifest declares no `remotes` and no
   `permissions.external`, and `scripts/check-no-egress.ts` fails the build if either appears.
   `forge deploy` reports the version is *eligible for the Runs on Atlassian program*.
-- **Offline test harness.** 205 tests and 19 `eval.sh` gates, no network, Node 22.6+.
+- **Offline test harness.** 206 tests and 19 `eval.sh` gates, no network, Node 22.6+.
 
-## Status (2026-12-08)
+## Status (2026-12-09)
 
 | Part | State |
 | --- | --- |
-| Deterministic core (`src/core/`) | Done. 205 offline tests; `./eval.sh` 19 gates (one, the headless layout render, skips unless `playwright-core` is installed). |
+| Deterministic core (`src/core/`) | Done. 206 offline tests; `./eval.sh` 19 gates (one, the headless layout render, skips unless `playwright-core` is installed). |
 | Panel wired to a real backend | Done: `@forge/bridge` `invoke('getPanel')` + `view.getContext()`; no static payload. |
-| Fence Line UI + all panel states | Done, with `?state=` renders gated for horizontal overflow at 390/760px. |
-| Forge deployment | **Deployed to production**; installed on `specfence-dev` and `one-atlas-vfan` (Jira + Confluence each). The development environment was deliberately uninstalled, so a judge cannot land on a second, differently-versioned copy. |
+| Fence Line UI + all panel states | Done, with collision-free multi-row breach labels (`v4.14.0`), masked `Jira user` submission labels, and `?state=` renders gated for horizontal overflow at 390/760px. |
+| Forge deployment | **Deployed to production (`v4.14.0`, Runs on Atlassian eligible)**; installed on `specfence-dev` and `one-atlas-vfan` (Jira + Confluence each). The development environment was deliberately uninstalled, so a judge cannot land on a second, differently-versioned copy. |
 | Jira issue panel on the live site | **Works.** `jira:issuePanel` is not auto-expanded: open **View app actions** under the issue title and add *SpecFence Gate*. On `PAY-2` it reports "10 rules govern this issue". |
 | Live Jira/Confluence reads | **Verified**, with status codes in `forge logs` (`200` on issue, remote-link and page reads). |
 | One-click seeding | **Verified** on specfence-dev: 3 ADR pages, 3 issues, 3 remote links, 1 blocking link. The button states what it will create before the click. |
@@ -150,14 +150,14 @@ src/ui/                      Panel: no framework, no CDN, no external font
   demo-bridge.js             Loopback shim used only by the offline demo build
 src/lint/                    Manifest linter for documented Forge/Rovo limits
 fixtures/                    Sample site snapshot + 18-scenario regression corpus
-tests/                       205 tests, offline
+tests/                       206 tests, offline
 scripts/                     eval gates and the offline demo server
 ```
 
 ## Run it locally
 
 ```bash
-npm test            # 205 tests, no network
+npm test            # 206 tests, no network
 ./eval.sh           # 19 gates; exits non-zero on failure
 npm run scenarios   # 18 scenarios with pinned verdicts
 npm run build:ui    # bundle build/ui + build/byline (inline @forge/bridge)

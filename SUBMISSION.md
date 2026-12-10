@@ -299,7 +299,7 @@ and UX decisions, and every acceptance decision were the entrant's.
 The agents ran inside a coding harness with terminal access and committed under the entrant's own
 git identity, so `git log` shows a single author (`kketchup777-cpu`) for code the table above
 describes. No model was fine-tuned, and no training on customer data took place. Everything the agents produced is readable in this repository and is
-checked by the deterministic gates in `./eval.sh` (build, 205 tests, sabotage, controls, determinism,
+checked by the deterministic gates in `./eval.sh` (build, 206 tests, sabotage, controls, determinism,
 receipts, egress, licence allow-list).
 
 **The app itself calls no LLM.** Rules are compiled and evaluated in plain TypeScript inside Forge
@@ -312,7 +312,7 @@ shipped code; `scripts/check-no-egress.ts` fails the build if one appears. See `
 
 | # | Claim used above | Evidence | Status |
 | --- | --- | --- | --- |
-| 1 | 205 tests; 19 eval gates, one of which skips without `playwright-core` | `npm test`, `./eval.sh` on this commit. `eval.sh` prints a skip in yellow and counts it as skipped, not passed | ✅ |
+| 1 | 206 tests; 19 eval gates, one of which skips without `playwright-core` | `npm test`, `./eval.sh` on this commit. `eval.sh` prints a skip in yellow and counts it as skipped, not passed | ✅ |
 | 2 | Every injected violation caught, 0 false passes, 3/3 controls | `Run self-test` on live PAY-2: "17 of 17 caught · 0 false passes · 3/3 controls clean", plus a per-rule table | ✅ live |
 | 3 | Deterministic verdicts | `scripts/check-determinism.ts` | ✅ offline |
 | 4 | No external egress | `scripts/check-no-egress.ts`, manifest lint; Forge reports the app eligible for *Runs on Atlassian* | ✅ |

@@ -33,7 +33,7 @@ If a claim drifts to a lower tier, change the submission copy — do not soften 
 | Every tool a judge can call is callable with its declared inputs | Manifest schema vs handler fields | `tests/tools.test.ts` |
 | No third-party runtime in the verdict path | SHA-256, canonical JSON, glob, ADF reader, diff parser are first-party | `docs/LICENCES.md` |
 
-Reproduce: `npm test` (205 tests) and `./eval.sh` (19 gates; one, the headless layout render,
+Reproduce: `npm test` (206 tests) and `./eval.sh` (19 gates; one, the headless layout render,
 prints `SKIP` unless `playwright-core` is installed, and `eval.sh` now counts a skip as skipped
 rather than as a pass).
 
