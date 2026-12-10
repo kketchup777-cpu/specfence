@@ -268,7 +268,7 @@ work. A brand-new site with no Confluence space gets the empty state, which is t
 
 ## Video
 
-YouTube (public, 3:05): https://youtu.be/yD_r09cuI6M (20s motion hook + live Production captures + Kokoro v1.0 neural TTS). Script: `docs/DEMO.md`.
+YouTube (public, 2:30): https://youtu.be/GxvZNi28mEA. This is a live screen recording on specfence-dev.atlassian.net with Production v4.14.0 and Kokoro v1.0 narration. It shows the empty state, Load sample workspace, a FAIL with 9 breaches, a compliant fix blocked by open prerequisites, the 17/17 self-test and the Confluence byline. It replaced `yD_r09cuI6M` (a hook plus captures) on Dec 10, 2026.
 
 ## Honest limitations (include these in the description)
 

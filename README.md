@@ -1,6 +1,6 @@
 # SpecFence
 
-**[Watch the 3:05 demo video →](https://youtu.be/yD_r09cuI6M)**
+**[Watch the 2:30 live demo →](https://youtu.be/GxvZNi28mEA)**. It is a screen recording made on Dec 10, 2026 in our own Jira and Confluence site with Production v4.14.0. The narration is a synthetic voice.
 
 **Checks agent-written code against the decisions your team already wrote down.**
 
@@ -219,6 +219,7 @@ list; `SUBMISSION.md` § **AI tools leveraged** is the submission copy.
 | **Claude Opus 5.5** | Architecture review, the Fence Line design spec, the demo script, submission copy, and a blind adversarial review against the Codegeist rubric. |
 | **GPT 6.2 Astra** | Bug-hunting and hill-climbing against the frozen `./eval.sh` score, plus an isolated experimental branch that challenged settled assumptions. |
 | **Gemini 4** | Orchestration: task delegation, diff summaries, gate output checks, keeping the write-up honest. |
+| **Claude Opus 5.5**, via the pi coding-agent harness | Replacement demo video (Dec 10, 2026): drove the live Jira and Confluence session in the entrant's own browser, recorded it, and added captions and Kokoro narration. |
 
 The agents committed under the entrant's git identity, so `git log` shows one author
 (`kketchup777-cpu`) for all of it. All generated code is checked by the deterministic gates in
