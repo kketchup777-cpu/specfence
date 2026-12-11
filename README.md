@@ -1,6 +1,6 @@
 # SpecFence
 
-**[Watch the 2:30 live demo →](https://youtu.be/GxvZNi28mEA)**. It is a screen recording made on Dec 10, 2026 in our own Jira and Confluence site with Production v4.14.0. The narration is a synthetic voice.
+**[Watch the 3:06 demo →](https://youtu.be/wCd7EojTnsA)**. It is a continuous screen recording made on Dec 10–11, 2026 in our own Jira and Confluence site with Production v4.14.0, with the pointer, clicks and typing as they happened. Loading waits play faster where the on-screen label says so. The narration is a synthetic voice.
 
 **Checks agent-written code against the decisions your team already wrote down.**
 

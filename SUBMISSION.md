@@ -268,7 +268,7 @@ work. A brand-new site with no Confluence space gets the empty state, which is t
 
 ## Video
 
-YouTube (public, 2:30): https://youtu.be/GxvZNi28mEA. This is a live screen recording on specfence-dev.atlassian.net with Production v4.14.0 and Kokoro v1.0 narration. It shows the empty state, Load sample workspace, a FAIL with 9 breaches, a compliant fix blocked by open prerequisites, the 17/17 self-test and the Confluence byline. It replaced `yD_r09cuI6M` (a hook plus captures) on Dec 10, 2026.
+YouTube (public, 3:06): https://youtu.be/wCd7EojTnsA. This is a continuous screen recording on specfence-dev.atlassian.net with Production v4.14.0 and Kokoro v1.0 narration: the empty state, Load sample workspace, opening the new issue from Jira search, the Gate panel compiling 10 rules, a FAIL with 9 breaches, a hand edit of the diff (8 breaches), a compliant fix blocked by open prerequisites (2 breaches), the 17/17 self-test and the Confluence byline. Loading waits are sped up with an on-screen label. It replaced `GxvZNi28mEA` (frame-composited with caption bands) on Dec 11, 2026, after a Devpost moderator (Keri Kramer) said the video looked like slides or screenshots; that one had replaced `yD_r09cuI6M` (a hook plus captures) on Dec 10.
 
 ## Honest limitations (include these in the description)
 
