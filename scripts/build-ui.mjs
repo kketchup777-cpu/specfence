@@ -113,7 +113,7 @@ async function main() {
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <div id="root"><p style="padding:12px;font:400 13px -apple-system,sans-serif;color:#626f86">Loading SpecFence…</p></div>
+    <div id="root"><p class="sf-boot">Loading SpecFence…</p></div>
     <script type="module" src="app.js"></script>
   </body>
 </html>
@@ -138,7 +138,7 @@ async function main() {
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><p class="sf-boot">Reading the rules on this page…</p></div>
     <script type="module" src="app.js"></script>
   </body>
 </html>
@@ -149,11 +149,15 @@ async function main() {
   // Demo bundles for offline review, in a separate directory so they can never be deployed.
   await bundle(join(uiSource, 'app.js'), join(repoRoot, 'demo', 'ui'), { demo: true });
   cpSync(join(outUi, 'index.html'), join(repoRoot, 'demo', 'ui', 'index.html'));
+  // The byline popup, served by the same demo server at /byline/?page=<id>.
+  await bundle(join(uiSource, 'byline.js'), join(repoRoot, 'demo', 'ui', 'byline'), { demo: true });
+  cpSync(join(outByline, 'index.html'), join(repoRoot, 'demo', 'ui', 'byline', 'index.html'));
 
   const bytes = (p) => `${(readFileSync(p).length / 1024).toFixed(1)}KB`;
   console.log(`build/ui/app.js      ${bytes(join(outUi, 'app.js'))} (bridge bundled)`);
   console.log(`build/byline/app.js  ${bytes(join(outByline, 'app.js'))}`);
   console.log(`demo/ui/app.js       ${bytes(join(repoRoot, 'demo', 'ui', 'app.js'))} (bridge -> demo-shim)`);
+  console.log(`demo/ui/byline/app.js ${bytes(join(repoRoot, 'demo', 'ui', 'byline', 'app.js'))} (bridge -> demo-shim)`);
 }
 
 main().catch((error) => {

@@ -388,5 +388,6 @@ session = buildSession();
 server.listen(port, '127.0.0.1', () => {
   console.log(`SpecFence demo: http://127.0.0.1:${port}`);
   console.log('  ?issue=PAY-4  ?submission=r1|r2  ?state=no-context|unchallenged|chain-broken|error');
+  console.log('  /byline/index.html?page=910101  the Confluence byline popup for ADR-AUTH-03');
   console.log('Loopback only. Data: fixtures/snapshot.ts through the real service.');
 });

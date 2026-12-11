@@ -28,6 +28,54 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
+/** While the rules load: one quiet line with a 12px spinner, not an empty popup. */
+function renderLoading() {
+  root.textContent = '';
+  root.appendChild(
+    el('div', { class: 'sf-panel sf-byline-root', 'aria-busy': 'true' }, [
+      el('div', { class: 'sf-progress', role: 'status', 'aria-live': 'polite' }, [
+        el('span', { text: 'Reading the rules on this page…' }),
+      ]),
+    ]),
+  );
+}
+
+// The panel's line icons (error, warning), drawn in currentColor; the strip's class colours them.
+const ICON_PARTS = {
+  error: [['circle', { cx: 8, cy: 8, r: 6.25 }], ['path', { d: 'M8 4.75v3.75' }], ['path', { d: 'M8 11.25v.01' }]],
+  warn: [['path', { d: 'M8 2.5l6 10.5H2z' }], ['path', { d: 'M8 6.5v3' }], ['path', { d: 'M8 11.25v.01' }]],
+};
+
+function lineIcon(kind) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(ns, 'svg');
+  icon.setAttribute('class', `sf-icon sf-icon-${kind}`);
+  icon.setAttribute('viewBox', '0 0 16 16');
+  icon.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of ICON_PARTS[kind]) {
+    const part = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) part.setAttribute(k, String(v));
+    icon.appendChild(part);
+  }
+  return icon;
+}
+
+/** A failure says what failed and how to retry, in the strip the panel uses for a broken item. */
+function renderError(message) {
+  root.textContent = '';
+  root.appendChild(
+    el('div', { class: 'sf-panel sf-byline-root' }, [
+      el('div', { class: 'sf-notice sf-notice-breach', role: 'alert' }, [
+        lineIcon('error'),
+        el('div', { class: 'sf-notice-body' }, [
+          el('span', { text: message }),
+          el('p', { class: 'sf-empty-note', text: 'Close and reopen this popup to try again.' }),
+        ]),
+      ]),
+    ]),
+  );
+}
+
 function statusLine(data) {
   if (data.state === 'no-context') {
     return el('p', { class: 'sf-empty-note', text: 'This page does not author any rule yet.' });
@@ -76,7 +124,7 @@ function render(data) {
             el('li', { class: 'sf-byline-item' }, [
               el('span', { class: 'sf-card-id', text: inv.id }),
               el('span', { class: 'sf-byline-title', text: inv.title }),
-              el('span', { class: 'sf-card-sev', text: String(inv.severity).toUpperCase() }),
+              el('span', { class: 'sf-card-sev', text: String(inv.severity) }),
             ]),
           ),
         )
@@ -87,7 +135,10 @@ function render(data) {
       ? el('p', { class: 'sf-empty-note', text: `Governs: ${data.governs.join(', ')}` })
       : null,
     ...(data.diagnostics ?? []).map((diag) =>
-      el('p', { class: 'sf-notice sf-notice-warn', text: `${diag.code}: ${diag.message}` }),
+      el('div', { class: 'sf-notice sf-notice-warn' }, [
+        lineIcon('warn'),
+        el('div', { class: 'sf-notice-body' }, [el('span', { text: `${diag.code}: ${diag.message}` })]),
+      ]),
     ),
   ]);
 
@@ -109,6 +160,7 @@ function render(data) {
 }
 
 async function boot() {
+  renderLoading();
   try {
     await view.theme?.enable?.();
   } catch {
@@ -124,19 +176,19 @@ async function boot() {
 
   const pageId = context?.extension?.content?.id ?? null;
   if (!pageId) {
-    root.textContent = 'SpecFence could not read the page id for this byline.';
+    renderError('SpecFence could not read the page id for this byline.');
     return;
   }
 
   try {
     const data = await invoke('getPageRules', { pageId });
     if (!data?.ok) {
-      root.textContent = data?.message ?? 'SpecFence could not load this page.';
+      renderError(data?.message ?? 'SpecFence could not load this page.');
       return;
     }
     render(data);
   } catch (error) {
-    root.textContent = `SpecFence could not load this page: ${error?.message ?? error}`;
+    renderError(`SpecFence could not load this page: ${error?.message ?? error}`);
   }
 }
 

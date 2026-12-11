@@ -152,11 +152,84 @@ function severityRank(severity) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Small parts: line icons, status dots, notices, disclosure buttons  */
+/* ------------------------------------------------------------------ */
+
+// One line-icon set, drawn in currentColor at 1.5px, so a notice's level is carried by colour.
+const ICONS = {
+  chevron: { box: 16, paths: ['M6 4l4 4-4 4'] },
+  info: { box: 16, circle: true, paths: ['M8 7.25v4', 'M8 4.75v.01'] },
+  warn: { box: 16, paths: ['M8 2.5l6 10.5H2z', 'M8 6.5v3', 'M8 11.25v.01'] },
+  error: { box: 16, circle: true, paths: ['M8 4.75v3.75', 'M8 11.25v.01'] },
+};
+
+function icon(name, extraClass = '') {
+  const spec = ICONS[name];
+  const svg = svgEl('svg', {
+    class: `sf-icon sf-icon-${name}${extraClass ? ` ${extraClass}` : ''}`,
+    viewBox: `0 0 ${spec.box} ${spec.box}`,
+    width: spec.box,
+    height: spec.box,
+    'aria-hidden': 'true',
+    focusable: 'false',
+  });
+  if (spec.circle) svg.appendChild(svgEl('circle', { cx: 8, cy: 8, r: 6.25 }));
+  for (const d of spec.paths) svg.appendChild(svgEl('path', { d }));
+  return svg;
+}
+
+/** 8px status dot: red for a breach, green for a fence that holds, grey for not checked. */
+function statusDot(tone) {
+  return el('span', { class: `sf-status sf-status-${tone ?? 'muted'}`, 'aria-hidden': 'true' });
+}
+
+const NOTICE_ICON = { info: 'info', warn: 'warn', breach: 'error', neutral: 'info' };
+
+/** A tinted strip with one line icon; the level picks the icon and its colour, never the ground. */
+function notice(level, children, extraClass = '') {
+  return el('div', { class: `sf-notice sf-notice-${level}${extraClass ? ` ${extraClass}` : ''}` }, [
+    icon(NOTICE_ICON[level] ?? 'info'),
+    el('div', { class: 'sf-notice-body' }, children),
+  ]);
+}
+
+/** A disclosure button: chevron + words. The words alone are its accessible name. */
+function disclosure(open, label, onClick) {
+  return el(
+    'button',
+    {
+      type: 'button',
+      class: 'sf-holding-toggle',
+      'aria-expanded': open ? 'true' : 'false',
+      onClick,
+    },
+    [icon('chevron', open ? 'sf-open' : ''), el('span', { text: label })],
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Fence Line                                                         */
 /* ------------------------------------------------------------------ */
 
-function renderFence(panel, report) {
-  const width = document.getElementById('sf-fence-measure')?.clientWidth ?? 600;
+/**
+ * The width the fence may use, read from a probe that carries the panel's own classes.
+ *
+ * Shipped bug: `renderFence` read `#sf-fence-measure` before the element was in the document, so
+ * the width was always the 600px fallback and a 262px panel drew the fence at ~0.4x with 4px
+ * labels. The probe is appended (never the emptied root measured), so reading it cannot clamp the
+ * page's scroll position, and CSS stays the only place the panel padding is defined.
+ */
+function measureFenceWidth(root) {
+  const probe = el('div', { class: 'sf-panel sf-probe', 'aria-hidden': 'true' }, [
+    el('div', { class: 'sf-fence-measure', id: 'sf-fence-measure' }),
+  ]);
+  root.appendChild(probe);
+  const width = probe.firstChild.clientWidth;
+  probe.remove();
+  return width > 0 ? width : 600;
+}
+
+function renderFence(panel, report, width) {
   const layout = layoutFence(report?.checks ?? panel.compiled.invariants.map((inv) => ({
     invariantId: inv.id,
     kind: inv.kind,
@@ -170,27 +243,50 @@ function renderFence(panel, report) {
   })), { width });
 
   const drill = state.drill ? layoutDrill(state.drill.report, layout) : null;
-  const drillDepth = drill && drill.dots.length > 0
-    ? Math.max(...drill.dots.map((d) => d.y)) - layout.groundY + 16
+  const LABEL_PX = 7.2;
+  const drillRight = drill
+    ? Math.max(
+        0,
+        ...drill.dots.map((d) => d.x + 4),
+        ...drill.controls.map((c) => c.x + 9),
+        ...drill.ghosts.map((g) => g.x + g.width),
+        ...(drill.labels.controls ? [drill.labels.controls.x + 'controls'.length * LABEL_PX] : []),
+        ...(drill.labels.retired ? [drill.labels.retired.x + 'retired'.length * LABEL_PX] : []),
+      )
     : 0;
-  const height = layout.groundY + 22 + (drill ? drillDepth : 0);
+  const drillBottom = drill
+    ? Math.max(
+        0,
+        ...drill.dots.map((d) => d.y + 5),
+        ...drill.controls.map((c) => c.y + 6),
+        ...drill.ghosts.map((g) => g.y + 2),
+        ...(drill.labels.controls ? [drill.labels.controls.y + 4] : []),
+        ...(drill.labels.retired ? [drill.labels.retired.y + 4] : []),
+      )
+    : 0;
+  const labelsRight = Math.max(0, ...layout.bayLabels.map((label) => label.x + label.width));
+  const height = Math.ceil(Math.max(layout.labelsBottom + 2, drillBottom));
+  // Drawn 1:1: the viewBox is the drawing's own width, and the element never gets narrower than
+  // that, so 12px labels render at 12px. When the posts cannot fit, the container scrolls.
+  const contentWidth = Math.ceil(Math.max(layout.width, labelsRight, drillRight) + 4);
 
   const svg = svgEl('svg', {
-    class: 'sf-fence-svg',
-    // The viewBox starts at 0; `layout.padLeft` already reserves room for left-most labels.
-    viewBox: `0 0 ${Math.max(layout.width + 4, width)} ${height}`,
+    class: 'sf-fence-drawing',
+    viewBox: `0 0 ${contentWidth} ${height}`,
     width: '100%',
     height,
+    preserveAspectRatio: 'xMinYMin meet',
     role: 'group',
     'aria-label': `Fence: ${layout.counts.total} rules, ${layout.counts.broken} breached`,
   });
+  svg.style.minWidth = `${contentWidth}px`;
 
-  // Ground line.
+  // Ground line: runs to the panel edge; the element clips it.
   svg.appendChild(
     svgEl('line', {
       x1: 0,
       y1: layout.groundY,
-      x2: Math.max(layout.width, width - 4),
+      x2: Math.max(contentWidth, width) + 4096,
       y2: layout.groundY,
       class: 'sf-ground',
     }),
@@ -266,7 +362,7 @@ function renderFence(panel, report) {
             y: layout.groundY - 2,
             width: 6,
             height: 2,
-            class: 'sf-chip',
+            class: 'sf-chip-debris',
           }),
         );
       } else {
@@ -297,15 +393,18 @@ function renderFence(panel, report) {
       svg.appendChild(group);
     }
 
-    // Bay label under the ground.
+  }
+
+  // Bay labels under the ground, packed by the layout so neighbours never overlap.
+  for (const placed of layout.bayLabels) {
     const bayLabel = svgEl('text', {
-      x: bay.x0,
-      y: layout.groundY + 14,
+      x: placed.x,
+      y: placed.y,
       class: 'sf-bay-label',
     });
-    bayLabel.textContent = bay.label;
+    bayLabel.textContent = placed.text;
     const bayTitle = svgEl('title');
-    bayTitle.textContent = bay.fullLabel;
+    bayTitle.textContent = placed.full;
     bayLabel.appendChild(bayTitle);
     svg.appendChild(bayLabel);
   }
@@ -356,19 +455,16 @@ function renderFence(panel, report) {
           class: ghost.fired ? 'sf-post-breach sf-ghost' : 'sf-ghost',
         }),
       );
-      const ghostLabel = svgEl('text', { x: ghost.x, y: ghost.y + 14, class: 'sf-bay-label' });
+    }
+    // One word for the ghost posts, placed by the layout clear of every bay label.
+    if (drill.labels.retired) {
+      const ghostLabel = svgEl('text', {
+        x: drill.labels.retired.x,
+        y: drill.labels.retired.y,
+        class: 'sf-bay-label',
+      });
       ghostLabel.textContent = 'retired';
       svg.appendChild(ghostLabel);
-      // A dotted leader ties the ghost post to its dot, so the trap reads as one story.
-      svg.appendChild(
-        svgEl('line', {
-          x1: ghost.x + ghost.width / 2,
-          y1: ghost.y,
-          x2: ghost.x + ghost.width / 2,
-          y2: ghost.y + 22,
-          class: 'sf-ghost-leader',
-        }),
-      );
     }
     for (const control of drill.controls) {
       svg.appendChild(
@@ -380,10 +476,10 @@ function renderFence(panel, report) {
         }),
       );
     }
-    if (drill.controls.length > 0) {
+    if (drill.labels.controls) {
       const controlsLabel = svgEl('text', {
-        x: (drill.controls[0]?.x ?? 0) - 2,
-        y: layout.groundY + 46,
+        x: drill.labels.controls.x,
+        y: drill.labels.controls.y,
         class: 'sf-bay-label',
       });
       controlsLabel.textContent = 'controls';
@@ -391,7 +487,9 @@ function renderFence(panel, report) {
     }
   }
 
-  return { svg, layout, drill };
+  // The container, not the page, scrolls when a wide rule set cannot fit (DESIGN.md §6).
+  const scroller = el('div', { class: 'sf-fence-svg' }, [svg]);
+  return { svg: scroller, layout, drill };
 }
 
 /* ------------------------------------------------------------------ */
@@ -401,23 +499,27 @@ function renderFence(panel, report) {
 function sourceLine(check, panel) {
   const citation = check.citation ?? {};
   const isPage = citation.type === 'confluence-page';
-  const label = el('span', { class: 'sf-source-label', text: 'Source' });
+  const label = el('span', { class: 'sf-source-label', text: 'From' });
   const text = `${citation.title ?? citation.id ?? 'unknown'}${citation.detail ? ` · ${citation.detail}` : ''}`;
 
   if (isPage && citation.id) {
-    return el('div', { class: 'sf-source' }, [
+    // A link, not a button: it navigates (to the Confluence page, hence ↗), and an inline link
+    // wraps after "From" instead of dropping to its own line in a 262px panel.
+    return el('p', { class: 'sf-source' }, [
       label,
-      el('button', {
-        type: 'button',
+      ' ',
+      el('a', {
         class: 'sf-source-link',
-        text,
-        onClick: () => {
+        href: `#page-${citation.id}`,
+        text: `${text} ↗`,
+        onClick: (event) => {
+          event.preventDefault();
           router.open(`/wiki/pages/${citation.id}`);
         },
       }),
     ]);
   }
-  return el('div', { class: 'sf-source' }, [label, el('span', { text })]);
+  return el('p', { class: 'sf-source' }, [label, ' ', el('span', { text })]);
 }
 
 function evidenceBlock(check) {
@@ -443,17 +545,24 @@ function evidenceBlock(check) {
   return el('div', { class: 'sf-evidence-wrap' }, nodes);
 }
 
+/**
+ * One rule as a row: dot · rule-id chip · title · severity word, then the reason, the evidence and
+ * where the rule came from. The colour is on the dot only; the id stays a neutral chip.
+ */
 function ruleCard(check, panel) {
   const tone = check.verdict === 'fail' ? 'breach' : check.verdict === 'warn' ? 'warn' : 'neutral';
   return el('article', { class: `sf-card sf-card-${tone}`, dataset: { invariantId: check.invariantId } }, [
     el('div', { class: 'sf-card-head' }, [
+      statusDot(tone === 'neutral' ? (check.verdict === 'pass' ? 'pass' : 'muted') : tone),
       el('span', { class: 'sf-card-id', text: check.invariantId }),
       el('h3', { class: 'sf-card-title', text: check.title }),
-      el('span', { class: 'sf-card-sev', text: String(check.severity).toUpperCase() }),
+      el('span', { class: 'sf-card-sev', text: String(check.severity) }),
     ]),
-    el('p', { class: 'sf-card-reason', text: check.reason }),
-    evidenceBlock(check),
-    sourceLine(check, panel),
+    el('div', { class: 'sf-card-body' }, [
+      el('p', { class: 'sf-card-reason', text: check.reason }),
+      evidenceBlock(check),
+      sourceLine(check, panel),
+    ]),
   ]);
 }
 
@@ -473,7 +582,7 @@ function holdingRow(check, panel) {
     },
     [
       el('span', { class: skipped ? 'sf-row-dot sf-row-dot-skip' : 'sf-row-dot' }),
-      el('span', { class: 'sf-row-id', text: check.invariantId }),
+      el('span', { class: 'sf-row-id sf-chip', text: check.invariantId }),
       el('span', { class: 'sf-row-title', text: check.title }),
       el('span', {
         class: 'sf-row-note',
@@ -490,18 +599,22 @@ function holdingRow(check, panel) {
 function modeStripe(panel) {
   if (panel.mode !== 'sample') return null;
   return el('div', { class: 'sf-stripe' }, [
-    el('span', {
-      text: 'Sample data · Vaultline Payments demo. Nothing on this site was read.',
-    }),
-    el('button', {
-      type: 'button',
-      class: 'sf-link',
-      text: "Use this site's data",
-      onClick: async () => {
-        await invoke('setMode', { mode: 'live' });
-        await load(panel.loadedIssueKey ?? panel.issueKey);
-      },
-    }),
+    icon('info'),
+    el('p', { class: 'sf-stripe-body' }, [
+      el('span', {
+        text: 'Sample data · Vaultline Payments demo. Nothing on this site was read.',
+      }),
+      ' ',
+      el('button', {
+        type: 'button',
+        class: 'sf-link',
+        text: "Use this site's data",
+        onClick: async () => {
+          await invoke('setMode', { mode: 'live' });
+          await load(panel.loadedIssueKey ?? panel.issueKey);
+        },
+      }),
+    ]),
   ]);
 }
 
@@ -509,14 +622,24 @@ function header(panel) {
   const report = panel.selected?.report ?? null;
   const verdict = report?.verdict ?? null;
   return el('header', { class: 'sf-head' }, [
-    el('div', { class: 'sf-head-left' }, [
-      el('span', { class: 'sf-wordmark', text: 'SpecFence' }),
-      el('span', { class: 'sf-issue', text: `· ${panel.issueKey}` }),
-    ]),
-    el('span', {
-      class: `sf-verdict ${verdict ? verdict.toLowerCase() : 'none'}`,
-      text: verdict ?? '—',
-    }),
+    headLeft(panel.issueKey),
+    // The state word, plain: red only when the change fails. No verdict, no word (a lone dash
+    // read as a missing value).
+    verdict
+      ? el('span', { class: `sf-verdict ${verdict.toLowerCase()}`, text: verdict })
+      : null,
+  ]);
+}
+
+function headLeft(issueKey) {
+  return el('div', { class: 'sf-head-left' }, [
+    el('span', { class: 'sf-wordmark', text: 'SpecFence' }),
+    issueKey
+      ? el('span', { class: 'sf-issue' }, [
+          el('span', { class: 'sf-head-sep', text: '·', 'aria-hidden': 'true' }),
+          el('span', { class: 'sf-chip', text: issueKey }),
+        ])
+      : null,
   ]);
 }
 
@@ -542,6 +665,7 @@ function submissionBar(panel) {
     'select',
     {
       class: 'sf-select',
+      id: 'sf-submission',
       'aria-label': 'Submission',
       onChange: async (event) => {
         state.selectedReceiptId = event.target.value;
@@ -554,7 +678,7 @@ function submissionBar(panel) {
   );
 
   return el('div', { class: 'sf-submission' }, [
-    el('label', { class: 'sf-submission-label', text: 'Submission' }),
+    el('label', { class: 'sf-submission-label', for: 'sf-submission', text: 'Submission' }),
     select,
     el('button', {
       type: 'button',
@@ -645,13 +769,13 @@ function drawer(panel) {
   );
 
   const error = state.drawerError
-    ? el('div', { class: 'sf-notice sf-notice-breach' }, [el('span', { text: state.drawerError })])
+    ? notice('breach', [el('span', { text: state.drawerError })])
     : null;
 
   // Say what pressing Verify will do to this issue, before it happens. A sample that silently
   // wrote a receipt would be a demo that changes the thing it is demonstrating.
   const compliantPreview = state.compliant
-    ? el('div', { class: 'sf-notice sf-sample-preview' }, [
+    ? notice('neutral', [
         el('span', { class: 'sf-sample-title', text: 'Compliant change loaded' }),
         el('p', {
           class: 'sf-sample-line',
@@ -679,11 +803,11 @@ function drawer(panel) {
                   '. Move it to Done in Jira, then press Verify again — until then that rule is the only thing failing.',
               }),
             ]),
-      ])
+      ], 'sf-sample-preview')
     : null;
 
   const samplePreview = state.sample
-    ? el('div', { class: 'sf-notice sf-sample-preview' }, [
+    ? notice('neutral', [
         el('span', { class: 'sf-sample-title', text: 'Sample draft loaded' }),
         el('p', {
           class: 'sf-sample-line',
@@ -694,7 +818,7 @@ function drawer(panel) {
           class: 'sf-sample-line sf-sample-warn',
           text: 'Verifying records a receipt on this issue. It is the same receipt the MCP tool writes, so the chain stays honest — but it is a real write.',
         }),
-      ])
+      ], 'sf-sample-preview')
     : null;
 
   return el('section', { class: 'sf-drawer' }, [
@@ -706,18 +830,16 @@ function drawer(panel) {
     checklistItems.length > 0
       ? el('fieldset', { class: 'sf-fieldset' }, [
           el('legend', {}, [
-            el('button', {
-              type: 'button',
-              class: 'sf-holding-toggle',
-              'aria-expanded': state.attestationsOpen ? 'true' : 'false',
-              text: `${state.attestationsOpen ? '\u25be' : '\u25b8'} Attestations from the governing ADR (${checklistItems.length})`,
-              onClick: () => {
+            disclosure(
+              state.attestationsOpen,
+              `Attestations from the governing ADR (${checklistItems.length})`,
+              () => {
                 state.attestationsOpen = !state.attestationsOpen;
                 render();
               },
-            }),
+            ),
           ]),
-          state.attestationsOpen ? el('div', {}, checks) : null,
+          state.attestationsOpen ? el('div', { class: 'sf-checks' }, checks) : null,
         ])
       : null,
     samplePreview,
@@ -883,8 +1005,9 @@ function breachesRegion(panel) {
   const warns = report.checks.filter((c) => c.verdict === 'warn');
   if (failing.length === 0 && warns.length === 0) return null;
 
-  return el('section', { class: 'sf-region' }, [
-    el('h2', { class: 'sf-region-title', text: failing.length > 0 ? 'Breaches' : 'Unverified' }),
+  // The verdict line already says "3 breaches", so the heading is for screen readers only.
+  return el('section', { class: 'sf-region sf-rows' }, [
+    el('h2', { class: 'sf-region-title sf-sr-only', text: failing.length > 0 ? 'Breaches' : 'Unverified' }),
     ...[...failing, ...warns].map((check) => ruleCard(check, panel)),
   ]);
 }
@@ -900,16 +1023,10 @@ function holdingRegion(panel) {
   const skip = checks.length - hold;
   const label = `${hold} rule${hold === 1 ? '' : 's'} hold${skip > 0 ? ` · ${skip} not applicable` : ''}`;
 
-  return el('section', { class: 'sf-region' }, [
-    el('button', {
-      type: 'button',
-      class: 'sf-holding-toggle',
-      'aria-expanded': state.holdingOpen ? 'true' : 'false',
-      text: `${state.holdingOpen ? '▾' : '▸'} ${label}`,
-      onClick: () => {
-        state.holdingOpen = !state.holdingOpen;
-        render();
-      },
+  return el('section', { class: 'sf-region sf-disclosure' }, [
+    disclosure(state.holdingOpen, label, () => {
+      state.holdingOpen = !state.holdingOpen;
+      render();
     }),
     state.holdingOpen ? el('div', { class: 'sf-holding' }, checks.map((c) => holdingRow(c, panel))) : null,
   ]);
@@ -927,26 +1044,21 @@ function inactiveRegion(panel) {
   if (superseded.length === 0) return null;
 
   const count = superseded.length;
-  return el('section', { class: 'sf-region sf-inactive' }, [
-    el('button', {
-      type: 'button',
-      class: 'sf-holding-toggle',
-      'aria-expanded': state.inactiveOpen ? 'true' : 'false',
-      text: `${state.inactiveOpen ? '\u25be' : '\u25b8'} Inactive (${count})`,
-      onClick: () => {
-        state.inactiveOpen = !state.inactiveOpen;
-        render();
-      },
+  return el('section', { class: 'sf-region sf-disclosure sf-inactive' }, [
+    disclosure(state.inactiveOpen, `Inactive (${count})`, () => {
+      state.inactiveOpen = !state.inactiveOpen;
+      render();
     }),
     state.inactiveOpen
       ? el('div', { class: 'sf-holding' }, [
           el('p', {
-            class: 'sf-empty-note',
+            class: 'sf-empty-note sf-inactive-note',
             text: 'Compiled from superseded ADRs. They are recorded, cited if a change violates them, and never enforced.',
           }),
           ...superseded.map((inv) =>
             el('div', { class: 'sf-holding-row' }, [
-              el('span', { class: 'sf-case-id', text: inv.id }),
+              el('span', { class: 'sf-row-dot sf-row-dot-skip', 'aria-hidden': 'true' }),
+              el('span', { class: 'sf-case-id sf-chip', text: inv.id }),
               el('span', { class: 'sf-holding-title', text: inv.title }),
               el('span', {
                 class: 'sf-holding-verdict',
@@ -974,8 +1086,8 @@ function drillRegion(panel) {
 
   return el('section', { class: 'sf-region sf-drill' }, [
     el('div', { class: 'sf-drill-head' }, [
-      el('div', {}, [
-        el('h2', { class: 'sf-region-title sf-region-title-inline', text: 'Self-test' }),
+      el('div', { class: 'sf-drill-intro' }, [
+        el('h2', { class: 'sf-region-title', text: 'Self-test' }),
         el('p', {
           class: 'sf-drill-hint',
           text: state.drill?.report
@@ -999,14 +1111,9 @@ function drillRegion(panel) {
         ])
       : null,
     state.drill?.message
-      ? el('div', { class: 'sf-notice' }, [el('span', { text: state.drill.message })])
+      ? notice(state.drill?.report ? 'info' : 'warn', [el('span', { text: state.drill.message })])
       : null,
-    caption
-      ? el('div', { class: `sf-caption sf-caption-${caption.tone}` }, [
-          el('span', { class: 'sf-caption-headline', text: caption.headline }),
-          el('span', { class: 'sf-caption-detail', text: caption.detail }),
-        ])
-      : null,
+    caption ? captionLine(caption) : null,
     state.drill?.baselineNote
       ? el('p', { class: 'sf-drill-baseline', text: state.drill.baselineNote })
       : null,
@@ -1050,26 +1157,31 @@ function perRuleRollup(report) {
 function ruleRollupTable(report) {
   const rows = perRuleRollup(report);
   const uncovered = new Set(report.uncoveredRuleIds ?? []);
+  const idCell = (id) => el('td', { class: 'sf-rollup-rule' }, [el('span', { class: 'sf-case-id sf-chip', text: id })]);
   return el('table', { class: 'sf-cases sf-rollup' }, [
-    el('tr', {}, [
-      el('th', { text: 'Rule' }),
-      el('th', { text: 'Injected' }),
-      el('th', { text: 'Caught' }),
+    el('thead', {}, [
+      el('tr', {}, [
+        el('th', { scope: 'col', text: 'Rule' }),
+        el('th', { scope: 'col', class: 'sf-num', text: 'Injected' }),
+        el('th', { scope: 'col', class: 'sf-num', text: 'Caught' }),
+      ]),
     ]),
-    ...rows.map((row) =>
-      el('tr', { class: row.caught === row.injected ? 'ok' : 'bad' }, [
-        el('td', { class: 'sf-case-id', text: row.id }),
-        el('td', { text: String(row.injected) }),
-        el('td', { text: `${row.caught}/${row.injected}` }),
-      ]),
-    ),
-    ...[...uncovered].map((id) =>
-      el('tr', { class: 'bad' }, [
-        el('td', { class: 'sf-case-id', text: id }),
-        el('td', { text: '0' }),
-        el('td', { text: 'no corpus' }),
-      ]),
-    ),
+    el('tbody', {}, [
+      ...rows.map((row) =>
+        el('tr', { class: row.caught === row.injected ? 'ok' : 'bad' }, [
+          idCell(row.id),
+          el('td', { class: 'sf-num', text: String(row.injected) }),
+          el('td', { class: 'sf-num sf-caught', text: `${row.caught}/${row.injected}` }),
+        ]),
+      ),
+      ...[...uncovered].map((id) =>
+        el('tr', { class: 'bad' }, [
+          idCell(id),
+          el('td', { class: 'sf-num', text: '0' }),
+          el('td', { class: 'sf-num sf-caught', text: 'no corpus' }),
+        ]),
+      ),
+    ]),
   ]);
 }
 
@@ -1093,11 +1205,11 @@ function receiptFooter(panel) {
   const chain = panel.chain ?? { length: 0, intact: true, brokenAt: null };
 
   if (!chain.intact) {
-    return el('div', { class: 'sf-notice sf-notice-breach sf-ribbon' }, [
+    return notice('breach', [
       el('span', {
         text: `Receipt chain broken at ${chain.brokenAt}. An earlier verdict was edited after it was recorded.`,
       }),
-    ]);
+    ], 'sf-ribbon');
   }
 
   if (!receipt) {
@@ -1132,27 +1244,28 @@ function contextNotice(panel) {
   // Errors always show. Warnings are the reason the verdict may be incomplete, not the verdict, so
   // they are one collapsed line by default — otherwise two warning boxes push the Fence Line below
   // the fold in a 262px iframe, which is what the judge saw.
-  const render = (note) =>
-    el('div', {
-      class: `sf-notice sf-notice-${note.level === 'error' ? 'breach' : INFO_CODES.has(note.code) ? 'info' : 'warn'}`,
-    }, [el('span', { text: note.message })]);
+  // Named `renderNote`, not `render`: the toggle below must redraw the panel, and a local `render`
+  // shadowed the panel's, so opening the notes threw on `note.level` of undefined.
+  const renderNote = (note) =>
+    notice(
+      note.level === 'error' ? 'breach' : INFO_CODES.has(note.code) ? 'info' : 'warn',
+      [el('span', { text: note.message })],
+    );
 
   return el('div', { class: 'sf-notice-list' }, [
-    ...errors.map(render),
+    ...errors.map(renderNote),
     rest.length === 0
       ? null
-      : el('div', {}, [
-          el('button', {
-            type: 'button',
-            class: 'sf-holding-toggle',
-            'aria-expanded': state.noticesOpen ? 'true' : 'false',
-            text: `${state.noticesOpen ? '\u25be' : '\u25b8'} ${rest.length} context note${rest.length === 1 ? '' : 's'}`,
-            onClick: () => {
+      : el('div', { class: 'sf-disclosure' }, [
+          disclosure(
+            state.noticesOpen,
+            `${rest.length} context note${rest.length === 1 ? '' : 's'}`,
+            () => {
               state.noticesOpen = !state.noticesOpen;
               render();
             },
-          }),
-          state.noticesOpen ? el('div', {}, rest.map(render)) : null,
+          ),
+          state.noticesOpen ? el('div', { class: 'sf-notes' }, rest.map(renderNote)) : null,
         ]),
   ]);
 }
@@ -1161,10 +1274,19 @@ function contextNotice(panel) {
 /* States                                                             */
 /* ------------------------------------------------------------------ */
 
+/** The verdict sentence: status dot, headline, muted continuation. */
+function captionLine(caption) {
+  return el('div', { class: `sf-caption sf-caption-${caption.tone}` }, [
+    statusDot(caption.tone),
+    el('span', { class: 'sf-caption-headline', text: caption.headline }),
+    el('span', { class: 'sf-caption-detail', text: caption.detail }),
+  ]);
+}
+
 function emptyState(panel) {
   const isNoContext = panel.state === 'no-context';
   return el('div', { class: 'sf-empty' }, [
-    el('h2', { class: 'sf-empty-title', text: `No decisions govern ${panel.issueKey} yet.` }),
+    el('h2', { class: 'sf-empty-title' }, [statusDot('muted'), `No decisions govern ${panel.issueKey} yet.`]),
     el('p', {
       class: 'sf-empty-body',
       text: 'A PASS here would mean nothing was checked. Link a Confluence ADR to this issue (Jira → Link → Web link → page URL) and reopen the panel.',
@@ -1188,12 +1310,12 @@ function emptyState(panel) {
           }),
         ])
       : null,
-    el('p', {
-      class: 'sf-empty-note',
-      text: isNoContext
-        ? 'Nothing has been submitted for this issue, and no rule was compiled from its context.'
-        : '',
-    }),
+    isNoContext
+      ? el('p', {
+          class: 'sf-empty-note',
+          text: 'Nothing has been submitted for this issue, and no rule was compiled from its context.',
+        })
+      : null,
   ]);
 }
 
@@ -1259,12 +1381,7 @@ function renderLoading(issueKey) {
   root.textContent = '';
   root.appendChild(
     el('div', { class: 'sf-panel', 'aria-busy': 'true' }, [
-      el('header', { class: 'sf-head' }, [
-        el('div', { class: 'sf-head-left' }, [
-          el('span', { class: 'sf-wordmark', text: 'SpecFence' }),
-          el('span', { class: 'sf-issue', text: `· ${issueKey}` }),
-        ]),
-      ]),
+      el('header', { class: 'sf-head' }, [headLeft(issueKey)]),
       el('div', { class: 'sf-skeleton', role: 'status', 'aria-live': 'polite' }, [
         el('span', { class: 'sf-skeleton-text', text: `Compiling the decisions that govern ${issueKey}…` }),
       ]),
@@ -1272,17 +1389,22 @@ function renderLoading(issueKey) {
   );
 }
 
+/** A failure as one broken item: what failed, the raw error, and that nothing was verified. */
+function failureBlock(message, detail) {
+  return notice('breach', [
+    el('strong', { class: 'sf-notice-title', text: message }),
+    detail ? el('pre', { class: 'sf-evidence', text: detail }) : null,
+    el('p', { class: 'sf-empty-note', text: 'Nothing was verified.' }),
+  ]);
+}
+
 function renderFatal(message, error) {
   const root = document.getElementById('root');
   root.textContent = '';
   root.appendChild(
     el('div', { class: 'sf-panel' }, [
-      el('header', { class: 'sf-head' }, [el('span', { class: 'sf-wordmark', text: 'SpecFence' })]),
-      el('div', { class: 'sf-notice sf-notice-breach' }, [
-        el('strong', { text: message }),
-        error ? el('pre', { class: 'sf-evidence', text: String(error?.message ?? error) }) : null,
-        el('p', { class: 'sf-empty-note', text: 'Nothing was verified.' }),
-      ]),
+      el('header', { class: 'sf-head' }, [headLeft(null)]),
+      failureBlock(message, error ? String(error?.message ?? error) : null),
       el('button', {
         type: 'button',
         class: 'sf-btn',
@@ -1293,9 +1415,14 @@ function renderFatal(message, error) {
   );
 }
 
+let lastFenceWidth = 0;
+
 function render() {
   const root = document.getElementById('root');
   const panel = state.panel;
+  // Measured before the root is emptied: the fence is drawn 1:1 for this width.
+  const fenceWidth = panel ? measureFenceWidth(root) : 600;
+  lastFenceWidth = fenceWidth;
   root.textContent = '';
 
   if (!panel) return;
@@ -1304,7 +1431,7 @@ function render() {
 
   if (state.toast) {
     wrap.appendChild(
-      el('div', { class: 'sf-notice' }, [
+      notice('info', [
         el('span', { text: state.toast }),
         el('button', {
           type: 'button',
@@ -1315,18 +1442,17 @@ function render() {
             render();
           },
         }),
-      ]),
+      ], 'sf-toast'),
     );
   }
 
   if (panel.state === 'error') {
     wrap.appendChild(header(panel));
     wrap.appendChild(
-      el('div', { class: 'sf-notice sf-notice-breach' }, [
-        el('strong', { text: `SpecFence could not compile context for ${panel.issueKey}.` }),
-        el('pre', { class: 'sf-evidence', text: `${panel.error?.code}: ${panel.error?.message}` }),
-        el('p', { class: 'sf-empty-note', text: 'Nothing was verified.' }),
-      ]),
+      failureBlock(
+        `SpecFence could not compile context for ${panel.issueKey}.`,
+        `${panel.error?.code}: ${panel.error?.message}`,
+      ),
     );
     wrap.appendChild(el('button', { type: 'button', class: 'sf-btn', text: 'Retry', onClick: () => boot() }));
     root.appendChild(wrap);
@@ -1347,28 +1473,23 @@ function render() {
     return;
   }
 
-  // Fence + caption.
+  // Verdict sentence, then the fence.
   const report = panel.selected?.report ?? null;
-  const measure = el('div', { class: 'sf-fence-measure', id: 'sf-fence-measure' });
-  const fence = renderFence(panel, report);
+  const fence = renderFence(panel, report, fenceWidth);
   const caption = panel.state === 'unchallenged'
     ? { headline: 'No change submitted', detail: `${panel.compiled.invariants.length} rules govern this issue`, tone: 'muted' }
     : fenceCaption(report, fence.layout);
 
   wrap.appendChild(
     el('section', { class: 'sf-fence' }, [
-      el('div', { class: `sf-caption sf-caption-${caption.tone}` }, [
-        el('span', { class: 'sf-caption-headline', text: caption.headline }),
-        el('span', { class: 'sf-caption-detail', text: caption.detail }),
-      ]),
-      measure,
+      captionLine(caption),
       fence.svg,
     ]),
   );
 
   if (panel.state === 'unchallenged') {
     wrap.appendChild(
-      el('div', { class: 'sf-notice sf-notice-info' }, [
+      notice('info', [
         el('span', {
           text: `${panel.compiled.invariants.length} rules govern this issue. No change has been checked yet.`,
         }),
@@ -1399,5 +1520,18 @@ function render() {
 
   root.appendChild(wrap);
 }
+
+// The fence is drawn for a measured width, so redraw when the panel's width changes (Jira resizes
+// the iframe's height as content grows, which also fires `resize`; only a width change redraws).
+let resizeQueued = false;
+window.addEventListener('resize', () => {
+  if (resizeQueued || !state.panel) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => {
+    resizeQueued = false;
+    const root = document.getElementById('root');
+    if (Math.abs(measureFenceWidth(root) - lastFenceWidth) >= 8) render();
+  });
+});
 
 boot();

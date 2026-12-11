@@ -296,6 +296,51 @@ test('the fence renders inside the container at narrow widths without overflow',
   assert.ok(!narrowLabel.startsWith('INV-'), `narrow labels drop the prefix, got ${narrowLabel}`);
 });
 
+test('bay labels never overlap on a row and stay inside the drawing, at 262px too', async () => {
+  const { draft, clean } = await sampleReports();
+  // 246 is the fence width inside Jira's 262px issue-panel iframe (8px panel padding each side).
+  for (const report of [draft, clean]) {
+    for (const width of [246, 390, 736]) {
+      const layout = layoutFence(report.checks, { width });
+      assert.equal(layout.bayLabels.length, layout.bays.length, 'one label per bay');
+      const right = Math.max(layout.width, width);
+      for (const label of layout.bayLabels) {
+        assert.ok(label.x >= 0 && label.x + label.width <= right, `${label.text} leaves the drawing at ${width}px`);
+        assert.ok(label.y > layout.groundY, `${label.text} must sit under the ground line`);
+      }
+      for (let i = 0; i < layout.bayLabels.length; i++) {
+        for (let j = i + 1; j < layout.bayLabels.length; j++) {
+          const a = layout.bayLabels[i];
+          const b = layout.bayLabels[j];
+          if (a.row !== b.row) continue;
+          assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x, `${a.text} and ${b.text} overlap at ${width}px`);
+        }
+      }
+      // The sample fits a 262px panel without the fence container scrolling.
+      if (width === 246) assert.ok(layout.width <= width, `the fence needs ${layout.width}px of ${width}px`);
+    }
+  }
+});
+
+test('at 262px the self-test keeps every drill mark inside the panel', async () => {
+  const { clean, drill } = await sampleReports();
+  const layout = layoutFence(clean.checks, { width: 246 });
+  const placed = layoutDrill(drill, layout);
+
+  assert.ok(placed.lane, 'controls and the retired post move to a lane under the dots');
+  const marks = [
+    ...placed.dots.map((d) => d.x + 4),
+    ...placed.controls.map((c) => c.x + 9),
+    ...placed.ghosts.map((g) => g.x + g.width),
+    placed.labels.controls ? placed.labels.controls.x + 'controls'.length * 7.2 : 0,
+    placed.labels.retired ? placed.labels.retired.x + 'retired'.length * 7.2 : 0,
+  ];
+  assert.ok(Math.max(...marks) <= 246, `a drill mark reaches ${Math.max(...marks)}px of 246px`);
+  const deepestDot = Math.max(...placed.dots.map((d) => d.y));
+  for (const control of placed.controls) assert.ok(control.y > deepestDot, 'the lane sits under the dots');
+  assert.ok(placed.ghosts.every((g) => !g.fired), 'the retired rule must stay silent');
+});
+
 test('dense multi-bay breach labels never overlap or clip out of bounds', () => {
   const checks = [
     { invariantId: 'INV-AUTH-01', severity: 'blocker', verdict: 'fail', title: 'r1', citation: { type: 'confluence-page', id: 'p1', title: 'ADR-AUTH-03: Auth', detail: 'v1' } },

@@ -40,11 +40,48 @@ var POST_WIDTH = 8;
 var POST_GAP = 14;
 var BAY_GAP = 28;
 var RAIL_BREAK = 5;
+var LABEL_CHAR_PX = 7.3;
+var LABEL_ROW_STEP = 16;
+var BAY_LABEL_CHAR_PX = 6.9;
+var BAY_LABEL_ROW_STEP = 16;
+var BAY_LABEL_GAP = 8;
+var LABEL_PAD_PX = 8;
+var bayLabelWidth = (text) => Math.ceil(String(text).length * BAY_LABEL_CHAR_PX);
 var BAY_ORDER = { "confluence-page": 0, "twg-goal": 1, "twg-team": 2, "jira-issue": 3, policy: 4 };
 function bayLabel(citation) {
   const short2 = String(citation.title ?? citation.id ?? "").split(":")[0].trim();
   const version = /v(\d+)/.exec(String(citation.detail ?? ""));
   return version ? `${short2} \xB7 v${version[1]}` : short2;
+}
+function shortBayLabel(citation, label) {
+  if (citation?.type === "jira-issue" && citation.id) return String(citation.id);
+  if (citation?.type === "confluence-page") return String(label).split(" \xB7 ")[0].replace(/^ADR-/, "");
+  return label;
+}
+function packBayLabels(bays, groundY, maxRight, narrow) {
+  const rowRight = [];
+  return bays.map((bay) => {
+    let text = narrow ? bay.shortLabel : bay.label;
+    let width = bayLabelWidth(text);
+    if (width > maxRight) {
+      const chars = Math.max(4, Math.floor(maxRight / BAY_LABEL_CHAR_PX) - 1);
+      text = `${text.slice(0, chars).trimEnd()}\u2026`;
+      width = bayLabelWidth(text);
+    }
+    const x = bay.x0 + width > maxRight ? Math.max(0, maxRight - width) : bay.x0;
+    let row = 0;
+    while (row < rowRight.length && x < rowRight[row] + BAY_LABEL_GAP) row += 1;
+    rowRight[row] = x + width;
+    return {
+      key: bay.key,
+      text,
+      full: bay.fullLabel || bay.label,
+      x,
+      y: groundY + 16 + row * BAY_LABEL_ROW_STEP,
+      row,
+      width
+    };
+  });
 }
 function bayKeyOf(check) {
   const type = check.citation?.type ?? "policy";
@@ -79,62 +116,78 @@ function layoutFence(checks, options = {}) {
   const narrow = width < 480;
   const mid = width >= 480 && width < 720;
   const postWidth = narrow ? 6 : POST_WIDTH;
-  const postGap = narrow ? 9 : mid ? 12 : POST_GAP;
-  const bayGap = narrow ? 18 : BAY_GAP;
+  const postGap = narrow ? 7 : mid ? 12 : POST_GAP;
+  const bayGap = narrow ? 14 : BAY_GAP;
   const labelled = [...bays.values()].flatMap((bay) => bay.posts).filter((check) => check.verdict === "fail").map((check) => narrow ? String(check.invariantId).replace(/^INV-/, "") : check.invariantId);
   const widestLabel = labelled.reduce((max, label) => Math.max(max, label.length), 0);
-  const padLeft = Math.ceil(widestLabel * 6.4 / 2) + postWidth + 4;
-  let cursor = padLeft;
-  const prelimBays = ordered.map((bay, bayIndex) => {
-    const x0 = cursor;
-    const posts = bay.posts.map((check, i) => {
-      const height = POST_HEIGHT[check.severity] ?? POST_HEIGHT.major;
-      const x = x0 + i * (postWidth + postGap);
+  const padLeft = Math.ceil(widestLabel * LABEL_CHAR_PX / 2) + postWidth + 4;
+  const placeBays = (spread) => {
+    let cursor2 = padLeft;
+    const placed = ordered.map((bay, bayIndex) => {
+      const x0 = cursor2;
+      const shortLabel = shortBayLabel(bay.citation, bay.label);
+      const posts = bay.posts.map((check, i) => {
+        const height = POST_HEIGHT[check.severity] ?? POST_HEIGHT.major;
+        const x = x0 + i * (postWidth + postGap);
+        return {
+          check,
+          x,
+          width: postWidth,
+          height,
+          verdict: check.verdict,
+          snapped: check.verdict === "fail",
+          severity: check.severity,
+          invariantId: check.invariantId,
+          label: narrow ? String(check.invariantId).replace(/^INV-/, "") : check.invariantId,
+          ariaLabel: `${check.invariantId}, ${check.severity}, ${check.verdict}s. ${check.title}. Source: ${String(check.citation?.title ?? "").split(":")[0]}.`
+        };
+      });
+      const first = posts[0];
+      const last = posts[posts.length - 1];
+      const railStart = first.x;
+      const railEnd = last.x + postWidth;
+      const segments = [];
+      let segmentStart = railStart;
+      for (const post of posts) {
+        if (!post.snapped) continue;
+        if (post.x - RAIL_BREAK > segmentStart) {
+          segments.push([segmentStart, post.x - RAIL_BREAK]);
+        }
+        segmentStart = Math.max(segmentStart, post.x + postWidth + RAIL_BREAK);
+      }
+      if (railEnd > segmentStart) segments.push([segmentStart, railEnd]);
+      const bayRight = railEnd;
+      const labelRight = x0 + bayLabelWidth(narrow ? shortLabel : bay.label);
+      cursor2 = spread ? Math.max(bayRight + bayGap, labelRight + BAY_LABEL_GAP) : bayRight + bayGap;
       return {
-        check,
-        x,
-        width: postWidth,
-        height,
-        verdict: check.verdict,
-        snapped: check.verdict === "fail",
-        severity: check.severity,
-        invariantId: check.invariantId,
-        label: narrow ? String(check.invariantId).replace(/^INV-/, "") : check.invariantId,
-        ariaLabel: `${check.invariantId}, ${check.severity}, ${check.verdict}s. ${check.title}. Source: ${String(check.citation?.title ?? "").split(":")[0]}.`
+        bayIndex,
+        key: bay.key,
+        type: bay.type,
+        label: bay.label,
+        shortLabel,
+        fullLabel: bay.fullLabel,
+        x0,
+        x1: bayRight,
+        labelRight,
+        posts,
+        rails: segments,
+        breachCount: posts.filter((p) => p.snapped).length
       };
     });
-    const first = posts[0];
-    const last = posts[posts.length - 1];
-    const railStart = first.x;
-    const railEnd = last.x + postWidth;
-    const segments = [];
-    let segmentStart = railStart;
-    for (const post of posts) {
-      if (!post.snapped) continue;
-      if (post.x - RAIL_BREAK > segmentStart) {
-        segments.push([segmentStart, post.x - RAIL_BREAK]);
-      }
-      segmentStart = Math.max(segmentStart, post.x + postWidth + RAIL_BREAK);
-    }
-    if (railEnd > segmentStart) segments.push([segmentStart, railEnd]);
-    const bayRight = railEnd;
-    cursor = bayRight + bayGap;
-    return {
-      bayIndex,
-      key: bay.key,
-      type: bay.type,
-      label: bay.label,
-      fullLabel: bay.fullLabel,
-      x0,
-      x1: bayRight,
-      posts,
-      rails: segments,
-      breachCount: posts.filter((p) => p.snapped).length
-    };
-  });
-  const LABEL_CHAR_PX = 6.4;
-  const LABEL_PAD_PX = 8;
-  const LABEL_ROW_STEP = 14;
+    const right = Math.max(
+      0,
+      ...placed.map((bay) => Math.max(bay.x1, bay.labelRight)),
+      ...placed.flatMap(
+        (bay) => bay.posts.filter((post) => post.snapped).map((post) => post.x + post.width / 2 + (post.label.length * LABEL_CHAR_PX + LABEL_PAD_PX) / 2 + 6)
+      )
+    );
+    return { placed, cursor: cursor2, right };
+  };
+  const compact = placeBays(false);
+  const spreadOut = placeBays(true);
+  const chosen = spreadOut.right + 2 <= width ? spreadOut : compact;
+  const prelimBays = chosen.placed;
+  const cursor = chosen.cursor;
   const rowRightEdges = [];
   const packedLabels = [];
   let maxLabelRight = 0;
@@ -163,7 +216,7 @@ function layoutFence(checks, options = {}) {
     }
   }
   const labelRows = rowRightEdges.length;
-  const labelHeight = labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 10);
+  const labelHeight = labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 12);
   const groundY = labelHeight + POST_HEIGHT.blocker + 8;
   const laidOutBays = prelimBays.map((bay) => ({
     ...bay,
@@ -186,8 +239,15 @@ function layoutFence(checks, options = {}) {
   }));
   const totalWidth = Math.max(0, cursor - bayGap, Math.ceil(maxLabelRight) + 6);
   const broken = laidOutBays.flatMap((bay) => bay.posts.filter((p) => p.snapped));
+  const bayLabels = packBayLabels(laidOutBays, groundY, Math.max(totalWidth, width), narrow);
+  const bayLabelRows = bayLabels.reduce((max, label) => Math.max(max, label.row + 1), 0);
   return {
     width: totalWidth,
+    narrow,
+    bayLabels,
+    bayLabelRows,
+    // Bottom of the last bay-label row, so the drill can stack its dots below it.
+    labelsBottom: groundY + 16 + Math.max(0, bayLabelRows - 1) * BAY_LABEL_ROW_STEP + 4,
     padLeft,
     availableWidth: width,
     overflow: totalWidth > width,
@@ -231,9 +291,10 @@ function fenceCaption(report, layout) {
 }
 function layoutDrill(report, layout) {
   if (!report || !Array.isArray(report.cases)) {
-    return { dots: [], controls: [], ghosts: [], caption: null };
+    return { dots: [], controls: [], ghosts: [], labels: { controls: null, retired: null }, lane: false, caption: null };
   }
   const postByInvariant = new Map(layout.posts.map((post) => [post.check.invariantId, post]));
+  const dotTop = (layout.labelsBottom ?? layout.groundY + 20) + 6;
   const stacks = /* @__PURE__ */ new Map();
   const dots = [];
   const controls = [];
@@ -248,8 +309,8 @@ function layoutDrill(report, layout) {
         caseId: testCase.id,
         invariantId: testCase.targetInvariantId,
         x: post.x + post.width / 2,
-        // Clear of the bay-label line (ground + 14) so the two never overlap.
-        y: layout.groundY + 26 + depth * 11,
+        // Clear of the bay-label rows so the two never overlap.
+        y: dotTop + depth * 11,
         caught: Boolean(testCase.detected),
         missed: !testCase.detected,
         description: testCase.description
@@ -276,11 +337,50 @@ function layoutDrill(report, layout) {
     controls.push({
       caseId: testCase.id,
       x: baseX,
-      y: layout.groundY + 26,
+      y: dotTop,
       clean: testCase.ok,
       falseAlarm: !testCase.ok,
       description: testCase.description
     });
+  }
+  if (controls.length > 0) {
+    const controlsRight = Math.max(...controls.map((control) => control.x)) + 8;
+    ghosts.forEach((ghost, index) => {
+      ghost.x = Math.max(ghost.x, controlsRight + 20 + index * 14);
+    });
+  }
+  const WORD_PX = 7.2;
+  const labels = {
+    controls: controls.length > 0 ? { x: controls[0].x - 2, y: dotTop + 20 } : null,
+    retired: ghosts.length > 0 ? { x: ghosts[0].x - 2, y: ghosts[0].y - ghosts[0].height - 6 } : null
+  };
+  const rightmost = Math.max(
+    0,
+    ...controls.map((control) => control.x + 9),
+    ...ghosts.map((ghost) => ghost.x + "retired".length * WORD_PX)
+  );
+  let lane = false;
+  if (layout.narrow && layout.availableWidth && rightmost > layout.availableWidth) {
+    lane = true;
+    const laneY = Math.max(dotTop, ...dots.map((dot) => dot.y)) + 22;
+    let x = (layout.bays[0]?.x0 ?? 0) + 4;
+    controls.forEach((control, index) => {
+      control.x = x + index * 14;
+      control.y = laneY;
+    });
+    if (controls.length > 0) {
+      x = controls[controls.length - 1].x + 14;
+      labels.controls = { x, y: laneY + 4 };
+      x += "controls".length * WORD_PX + 16;
+    }
+    ghosts.forEach((ghost, index) => {
+      ghost.x = x + index * 12;
+      ghost.height = 20;
+      ghost.y = laneY + 10;
+    });
+    if (ghosts.length > 0) {
+      labels.retired = { x: ghosts[ghosts.length - 1].x + POST_WIDTH + 6, y: laneY + 4 };
+    }
   }
   const violations = report.violations ?? 0;
   const caught = report.violationsDetected ?? 0;
@@ -290,6 +390,8 @@ function layoutDrill(report, layout) {
     dots,
     controls,
     ghosts,
+    labels,
+    lane,
     caption: {
       headline: `${caught} of ${violations} caught`,
       detail: `${report.falsePasses?.length ?? 0} false passes \xB7 ${report.controlsClean ?? 0}/${report.controls ?? 0} controls clean` + (trapCount > 0 ? trapSilent ? " \xB7 retired rule silent" : " \xB7 RETIRED RULE FIRED" : "") + (report.uncoveredRuleIds?.length ? ` \xB7 ${report.uncoveredRuleIds.length} rule${report.uncoveredRuleIds.length === 1 ? "" : "s"} asserted, not proven` : ""),
@@ -411,8 +513,58 @@ function relTime(iso) {
 function severityRank(severity) {
   return severity === "blocker" ? 0 : severity === "major" ? 1 : 2;
 }
-function renderFence(panel, report) {
-  const width = document.getElementById("sf-fence-measure")?.clientWidth ?? 600;
+var ICONS = {
+  chevron: { box: 16, paths: ["M6 4l4 4-4 4"] },
+  info: { box: 16, circle: true, paths: ["M8 7.25v4", "M8 4.75v.01"] },
+  warn: { box: 16, paths: ["M8 2.5l6 10.5H2z", "M8 6.5v3", "M8 11.25v.01"] },
+  error: { box: 16, circle: true, paths: ["M8 4.75v3.75", "M8 11.25v.01"] }
+};
+function icon(name, extraClass = "") {
+  const spec = ICONS[name];
+  const svg = svgEl("svg", {
+    class: `sf-icon sf-icon-${name}${extraClass ? ` ${extraClass}` : ""}`,
+    viewBox: `0 0 ${spec.box} ${spec.box}`,
+    width: spec.box,
+    height: spec.box,
+    "aria-hidden": "true",
+    focusable: "false"
+  });
+  if (spec.circle) svg.appendChild(svgEl("circle", { cx: 8, cy: 8, r: 6.25 }));
+  for (const d of spec.paths) svg.appendChild(svgEl("path", { d }));
+  return svg;
+}
+function statusDot(tone) {
+  return el("span", { class: `sf-status sf-status-${tone ?? "muted"}`, "aria-hidden": "true" });
+}
+var NOTICE_ICON = { info: "info", warn: "warn", breach: "error", neutral: "info" };
+function notice(level, children, extraClass = "") {
+  return el("div", { class: `sf-notice sf-notice-${level}${extraClass ? ` ${extraClass}` : ""}` }, [
+    icon(NOTICE_ICON[level] ?? "info"),
+    el("div", { class: "sf-notice-body" }, children)
+  ]);
+}
+function disclosure(open, label, onClick) {
+  return el(
+    "button",
+    {
+      type: "button",
+      class: "sf-holding-toggle",
+      "aria-expanded": open ? "true" : "false",
+      onClick
+    },
+    [icon("chevron", open ? "sf-open" : ""), el("span", { text: label })]
+  );
+}
+function measureFenceWidth(root) {
+  const probe = el("div", { class: "sf-panel sf-probe", "aria-hidden": "true" }, [
+    el("div", { class: "sf-fence-measure", id: "sf-fence-measure" })
+  ]);
+  root.appendChild(probe);
+  const width = probe.firstChild.clientWidth;
+  probe.remove();
+  return width > 0 ? width : 600;
+}
+function renderFence(panel, report, width) {
   const layout = layoutFence(report?.checks ?? panel.compiled.invariants.map((inv) => ({
     invariantId: inv.id,
     kind: inv.kind,
@@ -425,22 +577,41 @@ function renderFence(panel, report) {
     citation: inv.source
   })), { width });
   const drill = state.drill ? layoutDrill(state.drill.report, layout) : null;
-  const drillDepth = drill && drill.dots.length > 0 ? Math.max(...drill.dots.map((d) => d.y)) - layout.groundY + 16 : 0;
-  const height = layout.groundY + 22 + (drill ? drillDepth : 0);
+  const LABEL_PX = 7.2;
+  const drillRight = drill ? Math.max(
+    0,
+    ...drill.dots.map((d) => d.x + 4),
+    ...drill.controls.map((c) => c.x + 9),
+    ...drill.ghosts.map((g) => g.x + g.width),
+    ...drill.labels.controls ? [drill.labels.controls.x + "controls".length * LABEL_PX] : [],
+    ...drill.labels.retired ? [drill.labels.retired.x + "retired".length * LABEL_PX] : []
+  ) : 0;
+  const drillBottom = drill ? Math.max(
+    0,
+    ...drill.dots.map((d) => d.y + 5),
+    ...drill.controls.map((c) => c.y + 6),
+    ...drill.ghosts.map((g) => g.y + 2),
+    ...drill.labels.controls ? [drill.labels.controls.y + 4] : [],
+    ...drill.labels.retired ? [drill.labels.retired.y + 4] : []
+  ) : 0;
+  const labelsRight = Math.max(0, ...layout.bayLabels.map((label) => label.x + label.width));
+  const height = Math.ceil(Math.max(layout.labelsBottom + 2, drillBottom));
+  const contentWidth = Math.ceil(Math.max(layout.width, labelsRight, drillRight) + 4);
   const svg = svgEl("svg", {
-    class: "sf-fence-svg",
-    // The viewBox starts at 0; `layout.padLeft` already reserves room for left-most labels.
-    viewBox: `0 0 ${Math.max(layout.width + 4, width)} ${height}`,
+    class: "sf-fence-drawing",
+    viewBox: `0 0 ${contentWidth} ${height}`,
     width: "100%",
     height,
+    preserveAspectRatio: "xMinYMin meet",
     role: "group",
     "aria-label": `Fence: ${layout.counts.total} rules, ${layout.counts.broken} breached`
   });
+  svg.style.minWidth = `${contentWidth}px`;
   svg.appendChild(
     svgEl("line", {
       x1: 0,
       y1: layout.groundY,
-      x2: Math.max(layout.width, width - 4),
+      x2: Math.max(contentWidth, width) + 4096,
       y2: layout.groundY,
       class: "sf-ground"
     })
@@ -511,7 +682,7 @@ function renderFence(panel, report) {
             y: layout.groundY - 2,
             width: 6,
             height: 2,
-            class: "sf-chip"
+            class: "sf-chip-debris"
           })
         );
       } else {
@@ -540,14 +711,16 @@ ${String(post.check.reason ?? "").slice(0, 120)}`;
       });
       svg.appendChild(group);
     }
+  }
+  for (const placed of layout.bayLabels) {
     const bayLabel2 = svgEl("text", {
-      x: bay.x0,
-      y: layout.groundY + 14,
+      x: placed.x,
+      y: placed.y,
       class: "sf-bay-label"
     });
-    bayLabel2.textContent = bay.label;
+    bayLabel2.textContent = placed.text;
     const bayTitle = svgEl("title");
-    bayTitle.textContent = bay.fullLabel;
+    bayTitle.textContent = placed.full;
     bayLabel2.appendChild(bayTitle);
     svg.appendChild(bayLabel2);
   }
@@ -594,18 +767,15 @@ ${String(post.check.reason ?? "").slice(0, 120)}`;
           class: ghost.fired ? "sf-post-breach sf-ghost" : "sf-ghost"
         })
       );
-      const ghostLabel = svgEl("text", { x: ghost.x, y: ghost.y + 14, class: "sf-bay-label" });
+    }
+    if (drill.labels.retired) {
+      const ghostLabel = svgEl("text", {
+        x: drill.labels.retired.x,
+        y: drill.labels.retired.y,
+        class: "sf-bay-label"
+      });
       ghostLabel.textContent = "retired";
       svg.appendChild(ghostLabel);
-      svg.appendChild(
-        svgEl("line", {
-          x1: ghost.x + ghost.width / 2,
-          y1: ghost.y,
-          x2: ghost.x + ghost.width / 2,
-          y2: ghost.y + 22,
-          class: "sf-ghost-leader"
-        })
-      );
     }
     for (const control of drill.controls) {
       svg.appendChild(
@@ -617,37 +787,40 @@ ${String(post.check.reason ?? "").slice(0, 120)}`;
         })
       );
     }
-    if (drill.controls.length > 0) {
+    if (drill.labels.controls) {
       const controlsLabel = svgEl("text", {
-        x: (drill.controls[0]?.x ?? 0) - 2,
-        y: layout.groundY + 46,
+        x: drill.labels.controls.x,
+        y: drill.labels.controls.y,
         class: "sf-bay-label"
       });
       controlsLabel.textContent = "controls";
       svg.appendChild(controlsLabel);
     }
   }
-  return { svg, layout, drill };
+  const scroller = el("div", { class: "sf-fence-svg" }, [svg]);
+  return { svg: scroller, layout, drill };
 }
 function sourceLine(check, panel) {
   const citation = check.citation ?? {};
   const isPage = citation.type === "confluence-page";
-  const label = el("span", { class: "sf-source-label", text: "Source" });
+  const label = el("span", { class: "sf-source-label", text: "From" });
   const text = `${citation.title ?? citation.id ?? "unknown"}${citation.detail ? ` \xB7 ${citation.detail}` : ""}`;
   if (isPage && citation.id) {
-    return el("div", { class: "sf-source" }, [
+    return el("p", { class: "sf-source" }, [
       label,
-      el("button", {
-        type: "button",
+      " ",
+      el("a", {
         class: "sf-source-link",
-        text,
-        onClick: () => {
+        href: `#page-${citation.id}`,
+        text: `${text} \u2197`,
+        onClick: (event) => {
+          event.preventDefault();
           router.open(`/wiki/pages/${citation.id}`);
         }
       })
     ]);
   }
-  return el("div", { class: "sf-source" }, [label, el("span", { text })]);
+  return el("p", { class: "sf-source" }, [label, " ", el("span", { text })]);
 }
 function evidenceBlock(check) {
   if (!check.evidence || check.evidence.length === 0) return null;
@@ -675,13 +848,16 @@ function ruleCard(check, panel) {
   const tone = check.verdict === "fail" ? "breach" : check.verdict === "warn" ? "warn" : "neutral";
   return el("article", { class: `sf-card sf-card-${tone}`, dataset: { invariantId: check.invariantId } }, [
     el("div", { class: "sf-card-head" }, [
+      statusDot(tone === "neutral" ? check.verdict === "pass" ? "pass" : "muted" : tone),
       el("span", { class: "sf-card-id", text: check.invariantId }),
       el("h3", { class: "sf-card-title", text: check.title }),
-      el("span", { class: "sf-card-sev", text: String(check.severity).toUpperCase() })
+      el("span", { class: "sf-card-sev", text: String(check.severity) })
     ]),
-    el("p", { class: "sf-card-reason", text: check.reason }),
-    evidenceBlock(check),
-    sourceLine(check, panel)
+    el("div", { class: "sf-card-body" }, [
+      el("p", { class: "sf-card-reason", text: check.reason }),
+      evidenceBlock(check),
+      sourceLine(check, panel)
+    ])
   ]);
 }
 function holdingRow(check, panel) {
@@ -700,7 +876,7 @@ function holdingRow(check, panel) {
     },
     [
       el("span", { class: skipped ? "sf-row-dot sf-row-dot-skip" : "sf-row-dot" }),
-      el("span", { class: "sf-row-id", text: check.invariantId }),
+      el("span", { class: "sf-row-id sf-chip", text: check.invariantId }),
       el("span", { class: "sf-row-title", text: check.title }),
       el("span", {
         class: "sf-row-note",
@@ -712,32 +888,41 @@ function holdingRow(check, panel) {
 function modeStripe(panel) {
   if (panel.mode !== "sample") return null;
   return el("div", { class: "sf-stripe" }, [
-    el("span", {
-      text: "Sample data \xB7 Vaultline Payments demo. Nothing on this site was read."
-    }),
-    el("button", {
-      type: "button",
-      class: "sf-link",
-      text: "Use this site's data",
-      onClick: async () => {
-        await invoke("setMode", { mode: "live" });
-        await load(panel.loadedIssueKey ?? panel.issueKey);
-      }
-    })
+    icon("info"),
+    el("p", { class: "sf-stripe-body" }, [
+      el("span", {
+        text: "Sample data \xB7 Vaultline Payments demo. Nothing on this site was read."
+      }),
+      " ",
+      el("button", {
+        type: "button",
+        class: "sf-link",
+        text: "Use this site's data",
+        onClick: async () => {
+          await invoke("setMode", { mode: "live" });
+          await load(panel.loadedIssueKey ?? panel.issueKey);
+        }
+      })
+    ])
   ]);
 }
 function header(panel) {
   const report = panel.selected?.report ?? null;
   const verdict = report?.verdict ?? null;
   return el("header", { class: "sf-head" }, [
-    el("div", { class: "sf-head-left" }, [
-      el("span", { class: "sf-wordmark", text: "SpecFence" }),
-      el("span", { class: "sf-issue", text: `\xB7 ${panel.issueKey}` })
-    ]),
-    el("span", {
-      class: `sf-verdict ${verdict ? verdict.toLowerCase() : "none"}`,
-      text: verdict ?? "\u2014"
-    })
+    headLeft(panel.issueKey),
+    // The state word, plain: red only when the change fails. No verdict, no word (a lone dash
+    // read as a missing value).
+    verdict ? el("span", { class: `sf-verdict ${verdict.toLowerCase()}`, text: verdict }) : null
+  ]);
+}
+function headLeft(issueKey) {
+  return el("div", { class: "sf-head-left" }, [
+    el("span", { class: "sf-wordmark", text: "SpecFence" }),
+    issueKey ? el("span", { class: "sf-issue" }, [
+      el("span", { class: "sf-head-sep", text: "\xB7", "aria-hidden": "true" }),
+      el("span", { class: "sf-chip", text: issueKey })
+    ]) : null
   ]);
 }
 function formatAuthor(author) {
@@ -759,6 +944,7 @@ function submissionBar(panel) {
     "select",
     {
       class: "sf-select",
+      id: "sf-submission",
       "aria-label": "Submission",
       onChange: async (event) => {
         state.selectedReceiptId = event.target.value;
@@ -768,7 +954,7 @@ function submissionBar(panel) {
     receipts.length > 0 ? options : [el("option", { value: "", text: "No change submitted yet" })]
   );
   return el("div", { class: "sf-submission" }, [
-    el("label", { class: "sf-submission-label", text: "Submission" }),
+    el("label", { class: "sf-submission-label", for: "sf-submission", text: "Submission" }),
     select,
     el("button", {
       type: "button",
@@ -846,8 +1032,8 @@ function drawer(panel) {
       el("span", { text: `${item.text}` })
     ])
   );
-  const error = state.drawerError ? el("div", { class: "sf-notice sf-notice-breach" }, [el("span", { text: state.drawerError })]) : null;
-  const compliantPreview = state.compliant ? el("div", { class: "sf-notice sf-sample-preview" }, [
+  const error = state.drawerError ? notice("breach", [el("span", { text: state.drawerError })]) : null;
+  const compliantPreview = state.compliant ? notice("neutral", [
     el("span", { class: "sf-sample-title", text: "Compliant change loaded" }),
     el("p", {
       class: "sf-sample-line",
@@ -866,8 +1052,8 @@ function drawer(panel) {
         text: "Outside the diff: " + state.compliant.prerequisite.openPrerequisites.map((p) => `${p.key} is '${p.status}', needs ${p.requireStatus.join(" or ")}`).join("; ") + ". Move it to Done in Jira, then press Verify again \u2014 until then that rule is the only thing failing."
       })
     ])
-  ]) : null;
-  const samplePreview = state.sample ? el("div", { class: "sf-notice sf-sample-preview" }, [
+  ], "sf-sample-preview") : null;
+  const samplePreview = state.sample ? notice("neutral", [
     el("span", { class: "sf-sample-title", text: "Sample draft loaded" }),
     el("p", {
       class: "sf-sample-line",
@@ -878,7 +1064,7 @@ function drawer(panel) {
       class: "sf-sample-line sf-sample-warn",
       text: "Verifying records a receipt on this issue. It is the same receipt the MCP tool writes, so the chain stays honest \u2014 but it is a real write."
     })
-  ]) : null;
+  ], "sf-sample-preview") : null;
   return el("section", { class: "sf-drawer" }, [
     el("h3", { class: "sf-drawer-title", text: "Check a diff" }),
     textarea,
@@ -887,18 +1073,16 @@ function drawer(panel) {
     approvals,
     checklistItems.length > 0 ? el("fieldset", { class: "sf-fieldset" }, [
       el("legend", {}, [
-        el("button", {
-          type: "button",
-          class: "sf-holding-toggle",
-          "aria-expanded": state.attestationsOpen ? "true" : "false",
-          text: `${state.attestationsOpen ? "\u25BE" : "\u25B8"} Attestations from the governing ADR (${checklistItems.length})`,
-          onClick: () => {
+        disclosure(
+          state.attestationsOpen,
+          `Attestations from the governing ADR (${checklistItems.length})`,
+          () => {
             state.attestationsOpen = !state.attestationsOpen;
             render();
           }
-        })
+        )
       ]),
-      state.attestationsOpen ? el("div", {}, checks) : null
+      state.attestationsOpen ? el("div", { class: "sf-checks" }, checks) : null
     ]) : null,
     samplePreview,
     compliantPreview,
@@ -1028,8 +1212,8 @@ function breachesRegion(panel) {
   const failing = report.checks.filter((c) => c.verdict === "fail").sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
   const warns = report.checks.filter((c) => c.verdict === "warn");
   if (failing.length === 0 && warns.length === 0) return null;
-  return el("section", { class: "sf-region" }, [
-    el("h2", { class: "sf-region-title", text: failing.length > 0 ? "Breaches" : "Unverified" }),
+  return el("section", { class: "sf-region sf-rows" }, [
+    el("h2", { class: "sf-region-title sf-sr-only", text: failing.length > 0 ? "Breaches" : "Unverified" }),
     ...[...failing, ...warns].map((check) => ruleCard(check, panel))
   ]);
 }
@@ -1040,16 +1224,10 @@ function holdingRegion(panel) {
   const hold = checks.filter((c) => c.verdict === "pass").length;
   const skip = checks.length - hold;
   const label = `${hold} rule${hold === 1 ? "" : "s"} hold${skip > 0 ? ` \xB7 ${skip} not applicable` : ""}`;
-  return el("section", { class: "sf-region" }, [
-    el("button", {
-      type: "button",
-      class: "sf-holding-toggle",
-      "aria-expanded": state.holdingOpen ? "true" : "false",
-      text: `${state.holdingOpen ? "\u25BE" : "\u25B8"} ${label}`,
-      onClick: () => {
-        state.holdingOpen = !state.holdingOpen;
-        render();
-      }
+  return el("section", { class: "sf-region sf-disclosure" }, [
+    disclosure(state.holdingOpen, label, () => {
+      state.holdingOpen = !state.holdingOpen;
+      render();
     }),
     state.holdingOpen ? el("div", { class: "sf-holding" }, checks.map((c) => holdingRow(c, panel))) : null
   ]);
@@ -1058,25 +1236,20 @@ function inactiveRegion(panel) {
   const superseded = panel.compiled?.superseded ?? [];
   if (superseded.length === 0) return null;
   const count = superseded.length;
-  return el("section", { class: "sf-region sf-inactive" }, [
-    el("button", {
-      type: "button",
-      class: "sf-holding-toggle",
-      "aria-expanded": state.inactiveOpen ? "true" : "false",
-      text: `${state.inactiveOpen ? "\u25BE" : "\u25B8"} Inactive (${count})`,
-      onClick: () => {
-        state.inactiveOpen = !state.inactiveOpen;
-        render();
-      }
+  return el("section", { class: "sf-region sf-disclosure sf-inactive" }, [
+    disclosure(state.inactiveOpen, `Inactive (${count})`, () => {
+      state.inactiveOpen = !state.inactiveOpen;
+      render();
     }),
     state.inactiveOpen ? el("div", { class: "sf-holding" }, [
       el("p", {
-        class: "sf-empty-note",
+        class: "sf-empty-note sf-inactive-note",
         text: "Compiled from superseded ADRs. They are recorded, cited if a change violates them, and never enforced."
       }),
       ...superseded.map(
         (inv) => el("div", { class: "sf-holding-row" }, [
-          el("span", { class: "sf-case-id", text: inv.id }),
+          el("span", { class: "sf-row-dot sf-row-dot-skip", "aria-hidden": "true" }),
+          el("span", { class: "sf-case-id sf-chip", text: inv.id }),
           el("span", { class: "sf-holding-title", text: inv.title }),
           el("span", {
             class: "sf-holding-verdict",
@@ -1097,8 +1270,8 @@ function drillRegion(panel) {
   void drill;
   return el("section", { class: "sf-region sf-drill" }, [
     el("div", { class: "sf-drill-head" }, [
-      el("div", {}, [
-        el("h2", { class: "sf-region-title sf-region-title-inline", text: "Self-test" }),
+      el("div", { class: "sf-drill-intro" }, [
+        el("h2", { class: "sf-region-title", text: "Self-test" }),
         el("p", {
           class: "sf-drill-hint",
           text: state.drill?.report ? state.drill.report.passed ? "The verifier caught every injected violation." : "The verifier missed a violation. Treat this issue\u2019s verdicts as unreliable." : "Inject violations into a copy of these rules and check they are all caught."
@@ -1115,11 +1288,8 @@ function drillRegion(panel) {
     state.drillPending ? el("div", { class: "sf-progress", role: "status", "aria-live": "polite" }, [
       el("span", { text: "Injecting violations into a copy of this rule set\u2026" })
     ]) : null,
-    state.drill?.message ? el("div", { class: "sf-notice" }, [el("span", { text: state.drill.message })]) : null,
-    caption ? el("div", { class: `sf-caption sf-caption-${caption.tone}` }, [
-      el("span", { class: "sf-caption-headline", text: caption.headline }),
-      el("span", { class: "sf-caption-detail", text: caption.detail })
-    ]) : null,
+    state.drill?.message ? notice(state.drill?.report ? "info" : "warn", [el("span", { text: state.drill.message })]) : null,
+    caption ? captionLine(caption) : null,
     state.drill?.baselineNote ? el("p", { class: "sf-drill-baseline", text: state.drill.baselineNote }) : null,
     state.drill?.report ? el("div", {}, [
       ruleRollupTable(state.drill.report),
@@ -1150,26 +1320,31 @@ function perRuleRollup(report) {
 function ruleRollupTable(report) {
   const rows = perRuleRollup(report);
   const uncovered = new Set(report.uncoveredRuleIds ?? []);
+  const idCell = (id) => el("td", { class: "sf-rollup-rule" }, [el("span", { class: "sf-case-id sf-chip", text: id })]);
   return el("table", { class: "sf-cases sf-rollup" }, [
-    el("tr", {}, [
-      el("th", { text: "Rule" }),
-      el("th", { text: "Injected" }),
-      el("th", { text: "Caught" })
+    el("thead", {}, [
+      el("tr", {}, [
+        el("th", { scope: "col", text: "Rule" }),
+        el("th", { scope: "col", class: "sf-num", text: "Injected" }),
+        el("th", { scope: "col", class: "sf-num", text: "Caught" })
+      ])
     ]),
-    ...rows.map(
-      (row) => el("tr", { class: row.caught === row.injected ? "ok" : "bad" }, [
-        el("td", { class: "sf-case-id", text: row.id }),
-        el("td", { text: String(row.injected) }),
-        el("td", { text: `${row.caught}/${row.injected}` })
-      ])
-    ),
-    ...[...uncovered].map(
-      (id) => el("tr", { class: "bad" }, [
-        el("td", { class: "sf-case-id", text: id }),
-        el("td", { text: "0" }),
-        el("td", { text: "no corpus" })
-      ])
-    )
+    el("tbody", {}, [
+      ...rows.map(
+        (row) => el("tr", { class: row.caught === row.injected ? "ok" : "bad" }, [
+          idCell(row.id),
+          el("td", { class: "sf-num", text: String(row.injected) }),
+          el("td", { class: "sf-num sf-caught", text: `${row.caught}/${row.injected}` })
+        ])
+      ),
+      ...[...uncovered].map(
+        (id) => el("tr", { class: "bad" }, [
+          idCell(id),
+          el("td", { class: "sf-num", text: "0" }),
+          el("td", { class: "sf-num sf-caught", text: "no corpus" })
+        ])
+      )
+    ])
   ]);
 }
 function casesTable(report) {
@@ -1190,11 +1365,11 @@ function receiptFooter(panel) {
   const receipt = panel.selected?.receipt;
   const chain = panel.chain ?? { length: 0, intact: true, brokenAt: null };
   if (!chain.intact) {
-    return el("div", { class: "sf-notice sf-notice-breach sf-ribbon" }, [
+    return notice("breach", [
       el("span", {
         text: `Receipt chain broken at ${chain.brokenAt}. An earlier verdict was edited after it was recorded.`
       })
-    ]);
+    ], "sf-ribbon");
   }
   if (!receipt) {
     return el("p", { class: "sf-footer", text: "No receipt yet. The first accepted or rejected change starts the chain." });
@@ -1212,30 +1387,36 @@ function contextNotice(panel) {
   if (notes.length === 0) return null;
   const errors = notes.filter((note) => note.level === "error");
   const rest = notes.filter((note) => note.level !== "error");
-  const render2 = (note) => el("div", {
-    class: `sf-notice sf-notice-${note.level === "error" ? "breach" : INFO_CODES.has(note.code) ? "info" : "warn"}`
-  }, [el("span", { text: note.message })]);
+  const renderNote = (note) => notice(
+    note.level === "error" ? "breach" : INFO_CODES.has(note.code) ? "info" : "warn",
+    [el("span", { text: note.message })]
+  );
   return el("div", { class: "sf-notice-list" }, [
-    ...errors.map(render2),
-    rest.length === 0 ? null : el("div", {}, [
-      el("button", {
-        type: "button",
-        class: "sf-holding-toggle",
-        "aria-expanded": state.noticesOpen ? "true" : "false",
-        text: `${state.noticesOpen ? "\u25BE" : "\u25B8"} ${rest.length} context note${rest.length === 1 ? "" : "s"}`,
-        onClick: () => {
+    ...errors.map(renderNote),
+    rest.length === 0 ? null : el("div", { class: "sf-disclosure" }, [
+      disclosure(
+        state.noticesOpen,
+        `${rest.length} context note${rest.length === 1 ? "" : "s"}`,
+        () => {
           state.noticesOpen = !state.noticesOpen;
-          render2();
+          render();
         }
-      }),
-      state.noticesOpen ? el("div", {}, rest.map(render2)) : null
+      ),
+      state.noticesOpen ? el("div", { class: "sf-notes" }, rest.map(renderNote)) : null
     ])
+  ]);
+}
+function captionLine(caption) {
+  return el("div", { class: `sf-caption sf-caption-${caption.tone}` }, [
+    statusDot(caption.tone),
+    el("span", { class: "sf-caption-headline", text: caption.headline }),
+    el("span", { class: "sf-caption-detail", text: caption.detail })
   ]);
 }
 function emptyState(panel) {
   const isNoContext = panel.state === "no-context";
   return el("div", { class: "sf-empty" }, [
-    el("h2", { class: "sf-empty-title", text: `No decisions govern ${panel.issueKey} yet.` }),
+    el("h2", { class: "sf-empty-title" }, [statusDot("muted"), `No decisions govern ${panel.issueKey} yet.`]),
     el("p", {
       class: "sf-empty-body",
       text: "A PASS here would mean nothing was checked. Link a Confluence ADR to this issue (Jira \u2192 Link \u2192 Web link \u2192 page URL) and reopen the panel."
@@ -1253,10 +1434,10 @@ function emptyState(panel) {
         onClick: () => runSeed(panel)
       })
     ]) : null,
-    el("p", {
+    isNoContext ? el("p", {
       class: "sf-empty-note",
-      text: isNoContext ? "Nothing has been submitted for this issue, and no rule was compiled from its context." : ""
-    })
+      text: "Nothing has been submitted for this issue, and no rule was compiled from its context."
+    }) : null
   ]);
 }
 async function runSeed(panel) {
@@ -1312,29 +1493,27 @@ function renderLoading(issueKey) {
   root.textContent = "";
   root.appendChild(
     el("div", { class: "sf-panel", "aria-busy": "true" }, [
-      el("header", { class: "sf-head" }, [
-        el("div", { class: "sf-head-left" }, [
-          el("span", { class: "sf-wordmark", text: "SpecFence" }),
-          el("span", { class: "sf-issue", text: `\xB7 ${issueKey}` })
-        ])
-      ]),
+      el("header", { class: "sf-head" }, [headLeft(issueKey)]),
       el("div", { class: "sf-skeleton", role: "status", "aria-live": "polite" }, [
         el("span", { class: "sf-skeleton-text", text: `Compiling the decisions that govern ${issueKey}\u2026` })
       ])
     ])
   );
 }
+function failureBlock(message, detail) {
+  return notice("breach", [
+    el("strong", { class: "sf-notice-title", text: message }),
+    detail ? el("pre", { class: "sf-evidence", text: detail }) : null,
+    el("p", { class: "sf-empty-note", text: "Nothing was verified." })
+  ]);
+}
 function renderFatal(message, error) {
   const root = document.getElementById("root");
   root.textContent = "";
   root.appendChild(
     el("div", { class: "sf-panel" }, [
-      el("header", { class: "sf-head" }, [el("span", { class: "sf-wordmark", text: "SpecFence" })]),
-      el("div", { class: "sf-notice sf-notice-breach" }, [
-        el("strong", { text: message }),
-        error ? el("pre", { class: "sf-evidence", text: String(error?.message ?? error) }) : null,
-        el("p", { class: "sf-empty-note", text: "Nothing was verified." })
-      ]),
+      el("header", { class: "sf-head" }, [headLeft(null)]),
+      failureBlock(message, error ? String(error?.message ?? error) : null),
       el("button", {
         type: "button",
         class: "sf-btn",
@@ -1344,15 +1523,18 @@ function renderFatal(message, error) {
     ])
   );
 }
+var lastFenceWidth = 0;
 function render() {
   const root = document.getElementById("root");
   const panel = state.panel;
+  const fenceWidth = panel ? measureFenceWidth(root) : 600;
+  lastFenceWidth = fenceWidth;
   root.textContent = "";
   if (!panel) return;
   const wrap = el("div", { class: "sf-panel" });
   if (state.toast) {
     wrap.appendChild(
-      el("div", { class: "sf-notice" }, [
+      notice("info", [
         el("span", { text: state.toast }),
         el("button", {
           type: "button",
@@ -1363,17 +1545,16 @@ function render() {
             render();
           }
         })
-      ])
+      ], "sf-toast")
     );
   }
   if (panel.state === "error") {
     wrap.appendChild(header(panel));
     wrap.appendChild(
-      el("div", { class: "sf-notice sf-notice-breach" }, [
-        el("strong", { text: `SpecFence could not compile context for ${panel.issueKey}.` }),
-        el("pre", { class: "sf-evidence", text: `${panel.error?.code}: ${panel.error?.message}` }),
-        el("p", { class: "sf-empty-note", text: "Nothing was verified." })
-      ])
+      failureBlock(
+        `SpecFence could not compile context for ${panel.issueKey}.`,
+        `${panel.error?.code}: ${panel.error?.message}`
+      )
     );
     wrap.appendChild(el("button", { type: "button", class: "sf-btn", text: "Retry", onClick: () => boot() }));
     root.appendChild(wrap);
@@ -1383,29 +1564,24 @@ function render() {
   if (stripe) wrap.appendChild(stripe);
   wrap.appendChild(header(panel));
   if (panel.state === "no-context") {
-    const notice = contextNotice(panel);
-    if (notice) wrap.appendChild(notice);
+    const notice2 = contextNotice(panel);
+    if (notice2) wrap.appendChild(notice2);
     wrap.appendChild(emptyState(panel));
     root.appendChild(wrap);
     return;
   }
   const report = panel.selected?.report ?? null;
-  const measure = el("div", { class: "sf-fence-measure", id: "sf-fence-measure" });
-  const fence = renderFence(panel, report);
+  const fence = renderFence(panel, report, fenceWidth);
   const caption = panel.state === "unchallenged" ? { headline: "No change submitted", detail: `${panel.compiled.invariants.length} rules govern this issue`, tone: "muted" } : fenceCaption(report, fence.layout);
   wrap.appendChild(
     el("section", { class: "sf-fence" }, [
-      el("div", { class: `sf-caption sf-caption-${caption.tone}` }, [
-        el("span", { class: "sf-caption-headline", text: caption.headline }),
-        el("span", { class: "sf-caption-detail", text: caption.detail })
-      ]),
-      measure,
+      captionLine(caption),
       fence.svg
     ])
   );
   if (panel.state === "unchallenged") {
     wrap.appendChild(
-      el("div", { class: "sf-notice sf-notice-info" }, [
+      notice("info", [
         el("span", {
           text: `${panel.compiled.invariants.length} rules govern this issue. No change has been checked yet.`
         }),
@@ -1432,4 +1608,14 @@ function render() {
   }
   root.appendChild(wrap);
 }
+var resizeQueued = false;
+window.addEventListener("resize", () => {
+  if (resizeQueued || !state.panel) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => {
+    resizeQueued = false;
+    const root = document.getElementById("root");
+    if (Math.abs(measureFenceWidth(root) - lastFenceWidth) >= 8) render();
+  });
+});
 boot();

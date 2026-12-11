@@ -127,7 +127,15 @@ try {
         };
         const primary = root?.querySelector('.sf-btn-primary, .sf-fence, .sf-empty-title');
         const fence = root?.querySelector('.sf-fence');
+        // Rendered size of the fence's labels: font size times the SVG's on-screen scale. The fence
+        // was once drawn for a 600px fallback width and squeezed into 262px, i.e. 12px labels at ~5px.
+        const drawing = fence?.querySelector('svg');
+        const scale = drawing?.getScreenCTM()?.a ?? 1;
+        const labelPx = [...(drawing?.querySelectorAll('text') ?? [])].map(
+          (text) => parseFloat(getComputedStyle(text).fontSize) * scale,
+        );
         return {
+          minFenceLabelPx: labelPx.length > 0 ? Math.min(...labelPx) : null,
           scrollW: document.documentElement.scrollWidth,
           innerW: window.innerWidth,
           hasRoot: (root?.childElementCount ?? 0) > 0,
@@ -138,6 +146,20 @@ try {
       });
 
       const label = `${state || '(default)'} @ ${viewport.name}`;
+      if (metrics.minFenceLabelPx !== null && metrics.minFenceLabelPx < 11.5) {
+        failures.push(`${label}: fence labels render at ${metrics.minFenceLabelPx.toFixed(1)}px, under 12px`);
+      }
+
+      // Open the collapsed context notes: the toggle once called a shadowed `render` and threw.
+      const notesToggle = page.getByRole('button', { name: /context note/ }).first();
+      if ((await notesToggle.count()) > 0) {
+        await notesToggle.click();
+        await page.waitForTimeout(100);
+        if ((await notesToggle.getAttribute('aria-expanded')) !== 'true') {
+          failures.push(`${label}: the context notes did not open`);
+        }
+      }
+
       if (metrics.scrollW > metrics.innerW) {
         failures.push(`${label}: horizontal overflow (${metrics.scrollW} > ${metrics.innerW})`);
       }

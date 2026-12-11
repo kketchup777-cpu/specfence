@@ -1,0 +1,1142 @@
+/*
+ * SpecFence panel styles — DESIGN.md §2, restyled 2026-12 to read as part of Jira.
+ *
+ * The page reads top to bottom: one verdict sentence with a status dot, the fence, then rows
+ * separated by hairlines, with each action at the end of the block it acts on. Neutrals carry the
+ * surface; red appears only on what is broken (a snapped post, a breach dot), green only on the
+ * small dot of a fence that holds. The panel draws no ground of its own.
+ *
+ * Two rules that are not negotiable, because getting them wrong is a visible defect inside Jira:
+ *
+ *   1. Theme follows Jira, not the OS. Every colour is an --sf-* variable that maps to a
+ *      --ds-* design token with a fallback. There is no prefers-color-scheme block: a judge
+ *      with a dark OS and a light Jira must not get a black panel in a white page. Native
+ *      controls follow the host too, through the data-color-mode attribute that
+ *      view.theme.enable() sets, never the OS preference.
+ *   2. The page never scrolls horizontally. Evidence wraps; the fence container alone may
+ *      scroll if the posts genuinely cannot fit.
+ *
+ * Type: the OS UI sans everywhere; monospace only inside chips (rule ids, issue keys) and code.
+ * Scale: verdict 20/28 600 · section 14/20 600 · body 14/20 · meta 12/16. Nothing under 12px,
+ * SVG labels included (the fence is drawn 1:1, so 12px in the SVG is 12px on screen).
+ */
+
+:root {
+  --sf-text: var(--ds-text, #292a2e);
+  --sf-muted: var(--ds-text-subtle, #6b6e76);
+  --sf-subtlest: var(--ds-text-subtlest, #8c8f97);
+  --sf-surface: var(--ds-surface, #ffffff);
+  --sf-sunken: var(--ds-background-neutral, #f1f2f4);
+  --sf-hover: var(--ds-background-neutral-subtle-hovered, #f1f2f4);
+  --sf-border: var(--ds-border, #e3e4e6);
+  --sf-post: var(--ds-icon-subtlest, #8c8f97);
+  --sf-breach: var(--ds-icon-danger, #c9372c);
+  --sf-breach-text: var(--ds-text-danger, #ae2e24);
+  --sf-breach-wash: var(--ds-background-danger, #ffeceb);
+  --sf-warn: var(--ds-icon-warning, #e06c00);
+  --sf-warn-text: var(--ds-text-warning, #a54800);
+  --sf-pass: var(--ds-icon-success, #22a06b);
+  --sf-link: var(--ds-link, #1868db);
+  --sf-brand: var(--ds-background-brand-bold, #1868db);
+  --sf-brand-hover: var(--ds-background-brand-bold-hovered, #1558bc);
+  --sf-inverse: var(--ds-text-inverse, #ffffff);
+  --sf-focus: var(--ds-border-focused, #4688ec);
+
+  --sf-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --sf-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  color-scheme: light;
+}
+
+/* Native controls follow the host theme that view.theme.enable() reports, not the OS. */
+html[data-color-mode='dark'] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  /* The panel never widens the Jira page. */
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  background: var(--sf-surface);
+  color: var(--sf-text);
+  font: 400 14px/20px var(--sf-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  max-width: 100%;
+}
+
+p {
+  margin: 0;
+}
+
+.sf-panel {
+  padding: 12px;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Static first paint, before the bundle runs (index.html). */
+.sf-boot {
+  margin: 0;
+  padding: 12px;
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+/* Width probe for the fence: same classes as the panel, no height, never seen. */
+.sf-probe {
+  height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.sf-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* -------------------------------- parts ------------------------------- */
+
+.sf-chip,
+.sf-card-id {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--sf-sunken);
+  color: var(--sf-text);
+  font: 400 12px/18px var(--sf-mono);
+  white-space: nowrap;
+}
+
+.sf-status {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sf-subtlest);
+}
+
+.sf-status-breach { background: var(--sf-breach); }
+.sf-status-warn { background: var(--sf-warn); }
+.sf-status-pass { background: var(--sf-pass); }
+
+.sf-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------- header ------------------------------- */
+
+.sf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  margin-bottom: 8px;
+}
+
+.sf-head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sf-wordmark {
+  font: 600 14px/20px var(--sf-sans);
+  white-space: nowrap;
+}
+
+.sf-issue {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sf-muted);
+  font: 400 14px/20px var(--sf-sans);
+  white-space: nowrap;
+}
+
+/* The state word, plain: no lozenge, no capitals transform (the source word is FAIL/PASS/WARN). */
+.sf-verdict {
+  flex: none;
+  font: 600 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-verdict.fail { color: var(--sf-breach-text); }
+.sf-verdict.warn { color: var(--sf-warn-text); }
+
+/* ------------------------------ mode stripe --------------------------- */
+
+.sf-stripe {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: -12px -12px 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sf-border);
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-stripe > .sf-icon {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+.sf-stripe-body {
+  min-width: 0;
+}
+
+.sf-stripe .sf-link {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* ------------------------------- caption ------------------------------ */
+
+.sf-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sf-caption .sf-status {
+  align-self: center;
+  margin-right: 2px;
+}
+
+.sf-caption-headline {
+  font: 600 20px/28px var(--sf-sans);
+  color: var(--sf-text);
+}
+
+.sf-caption-detail {
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+/* -------------------------------- fence ------------------------------- */
+
+.sf-fence {
+  margin-bottom: 16px;
+  max-width: 100%;
+}
+
+.sf-fence-measure {
+  width: 100%;
+  height: 0;
+}
+
+/* The fence container, and only it, may scroll if the posts cannot fit. */
+.sf-fence-svg {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.sf-fence-drawing {
+  display: block;
+  overflow: hidden;
+}
+
+.sf-rail {
+  stroke: var(--sf-post);
+  stroke-width: 2;
+  opacity: 0.45;
+}
+
+.sf-ground {
+  stroke: var(--sf-border);
+  stroke-width: 1;
+}
+
+.sf-post {
+  fill: var(--sf-post);
+}
+
+.sf-post-warn {
+  fill: var(--sf-warn);
+}
+
+.sf-post-breach {
+  fill: var(--sf-breach);
+}
+
+.sf-post-skipped {
+  fill: none;
+  stroke: var(--sf-post);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+.sf-chip-debris {
+  fill: var(--sf-breach);
+}
+
+.sf-post-group {
+  cursor: pointer;
+  outline: none;
+}
+
+.sf-post-group:focus-visible .sf-post,
+.sf-post-group:focus-visible .sf-post-warn,
+.sf-post-group:focus-visible .sf-post-breach,
+.sf-post-group:focus-visible .sf-post-skipped {
+  stroke: var(--sf-focus);
+  stroke-width: 2;
+}
+
+.sf-post-group:hover .sf-post,
+.sf-post-group:hover .sf-post-breach,
+.sf-post-group:hover .sf-post-warn {
+  opacity: 0.8;
+}
+
+/* Rule ids over snapped posts: neutral, the post carries the colour. */
+.sf-breach-label {
+  fill: var(--sf-muted);
+  font: 400 12px/16px var(--sf-mono);
+}
+
+.sf-breach-leader {
+  stroke: var(--sf-border);
+  stroke-width: 1;
+}
+
+.sf-bay-label {
+  fill: var(--sf-muted);
+  font: 400 12px/16px var(--sf-sans);
+}
+
+.sf-dot {
+  stroke: var(--sf-surface);
+  stroke-width: 1;
+}
+
+.sf-dot-caught { fill: var(--sf-post); }
+.sf-dot-missed { fill: var(--sf-breach); }
+
+.sf-ghost {
+  fill: none;
+  stroke: var(--sf-post);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.sf-ghost.sf-post-breach {
+  fill: var(--sf-breach);
+  opacity: 0.4;
+}
+
+.sf-control-clean {
+  fill: none;
+  stroke: var(--sf-pass);
+  stroke-width: 1.5;
+}
+
+.sf-control-alarm {
+  fill: var(--sf-breach);
+}
+
+/* ------------------------------ toolbar ------------------------------- */
+
+.sf-submission {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.sf-submission-label {
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-select {
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--sf-border);
+  border-radius: 6px;
+  background: var(--sf-surface);
+  color: var(--sf-text);
+  font: 400 14px/20px var(--sf-sans);
+}
+
+.sf-select:focus-visible,
+.sf-btn:focus-visible,
+.sf-link:focus-visible,
+.sf-source-link:focus-visible,
+.sf-holding-toggle:focus-visible,
+.sf-row:focus-visible,
+.sf-input:focus-visible,
+.sf-textarea:focus-visible {
+  outline: 2px solid var(--sf-focus);
+  outline-offset: 2px;
+}
+
+.sf-btn {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--sf-border);
+  border-radius: 6px;
+  background: var(--sf-surface);
+  color: var(--sf-text);
+  font: 500 14px/20px var(--sf-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sf-btn:hover { background: var(--sf-hover); }
+
+.sf-btn-primary {
+  border-color: var(--sf-brand);
+  background: var(--sf-brand);
+  color: var(--sf-inverse);
+}
+
+.sf-btn-primary:hover {
+  border-color: var(--sf-brand-hover);
+  background: var(--sf-brand-hover);
+}
+
+.sf-btn[disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.sf-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sf-link);
+  font: 400 14px/20px var(--sf-sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sf-link:hover { text-decoration: underline; }
+
+/* -------------------------------- drawer ------------------------------ */
+
+/* The one bordered tool: the place a person pastes a change and presses Verify. */
+.sf-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--sf-border);
+  border-radius: 8px;
+}
+
+.sf-drawer-title {
+  margin: 0 0 4px;
+  font: 600 14px/20px var(--sf-sans);
+}
+
+.sf-textarea,
+.sf-input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--sf-border);
+  border-radius: 6px;
+  background: var(--sf-surface);
+  color: var(--sf-text);
+  font: 400 14px/20px var(--sf-sans);
+}
+
+.sf-textarea {
+  font: 400 12px/18px var(--sf-mono);
+  resize: vertical;
+}
+
+.sf-textarea::placeholder,
+.sf-input::placeholder {
+  color: var(--sf-subtlest);
+}
+
+.sf-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sf-fieldset legend {
+  padding: 0;
+}
+
+.sf-checks {
+  padding: 4px 0 0 22px;
+}
+
+.sf-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 0;
+  font: 400 14px/20px var(--sf-sans);
+}
+
+.sf-check input { margin-top: 3px; flex: none; }
+
+.sf-sample-title {
+  display: block;
+  font: 600 14px/20px var(--sf-sans);
+}
+
+.sf-sample-line {
+  margin: 4px 0 0;
+  font: 400 14px/20px var(--sf-sans);
+}
+
+.sf-sample-reasons {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font: 400 12px/18px var(--sf-sans);
+  color: var(--sf-text);
+}
+
+.sf-sample-reasons li + li { margin-top: 4px; }
+
+.sf-sample-warn { color: var(--sf-muted); }
+.sf-sample-warn span { color: var(--sf-warn-text); }
+
+.sf-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ------------------------------- notices ------------------------------ */
+
+/* A tinted strip with one line icon; the icon carries the level. */
+.sf-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--sf-sunken);
+  color: var(--sf-text);
+  font: 400 14px/20px var(--sf-sans);
+  overflow-wrap: anywhere;
+}
+
+.sf-notice > .sf-icon {
+  margin-top: 2px;
+  color: var(--sf-muted);
+}
+
+.sf-notice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sf-notice-body > p,
+.sf-notice-body > ul,
+.sf-notice-body > pre,
+.sf-notice-body > .sf-sample-title,
+.sf-notice-body > .sf-notice-title {
+  flex-basis: 100%;
+}
+
+.sf-notice-warn > .sf-icon { color: var(--sf-warn); }
+
+/* A single broken item may carry the danger tint; a region never does. */
+.sf-notice-breach { background: var(--sf-breach-wash); }
+.sf-notice-breach > .sf-icon { color: var(--sf-breach); }
+
+.sf-notice-title {
+  font-weight: 600;
+}
+
+.sf-notice .sf-evidence {
+  margin: 4px 0 0;
+  background: var(--sf-surface);
+}
+
+.sf-notice-list { display: block; }
+
+.sf-notice-more {
+  margin: 0 0 8px;
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-notes {
+  padding-top: 4px;
+}
+
+.sf-drawer .sf-notice { margin: 4px 0 0; }
+
+.sf-ribbon { margin: 16px 0 0; }
+
+/* -------------------------------- rows -------------------------------- */
+
+.sf-region {
+  margin-bottom: 16px;
+}
+
+.sf-region-title {
+  margin: 0;
+  font: 600 14px/20px var(--sf-sans);
+  color: var(--sf-text);
+}
+
+.sf-rows {
+  border-top: 1px solid var(--sf-border);
+}
+
+/* A rule as a row on the surface, separated by a hairline. */
+.sf-card {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--sf-border);
+  max-width: 100%;
+  transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+}
+
+/* The fence-post click target, briefly marked so the eye lands on the right row. */
+.sf-card-flash {
+  background: var(--sf-sunken);
+  box-shadow: -8px 0 0 var(--sf-sunken), 8px 0 0 var(--sf-sunken);
+}
+
+.sf-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 10px;
+}
+
+.sf-card-head .sf-status {
+  margin-top: 6px;
+}
+
+.sf-card-id {
+  flex: none;
+  margin-top: 1px;
+}
+
+.sf-card-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin: 0;
+  font: 600 14px/20px var(--sf-sans);
+}
+
+.sf-card-sev {
+  flex: none;
+  font: 400 12px/20px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-card-body {
+  padding-left: 18px;
+}
+
+.sf-card-reason {
+  margin: 4px 0 0;
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-text);
+  overflow-wrap: anywhere;
+}
+
+.sf-evidence-wrap { margin-top: 8px; }
+
+/* Evidence sits in a recessed code block. */
+.sf-evidence {
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--sf-sunken);
+  font: 400 12px/18px var(--sf-mono);
+  color: var(--sf-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.sf-evidence-wrap .sf-link {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.sf-source {
+  margin-top: 8px;
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.sf-source-label {
+  color: var(--sf-muted);
+}
+
+.sf-source-link {
+  color: var(--sf-link);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.sf-source-link:hover { text-decoration: underline; }
+
+/* ------------------------------ disclosures --------------------------- */
+
+.sf-disclosure {
+  margin-bottom: 4px;
+}
+
+.sf-holding-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--sf-muted);
+  font: 400 14px/20px var(--sf-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sf-holding-toggle:hover { color: var(--sf-text); }
+
+.sf-holding-toggle .sf-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.sf-holding-toggle .sf-icon.sf-open { transform: rotate(90deg); }
+
+.sf-holding {
+  margin-bottom: 8px;
+  border-top: 1px solid var(--sf-border);
+}
+
+.sf-row,
+.sf-holding-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 41px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--sf-border);
+  background: none;
+  text-align: left;
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-text);
+}
+
+.sf-row { cursor: pointer; }
+.sf-row:hover { background: var(--sf-hover); }
+
+.sf-row-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sf-post);
+}
+
+.sf-row-dot-skip {
+  background: none;
+  border: 1px dashed var(--sf-post);
+}
+
+.sf-row-id { flex: none; }
+
+.sf-row-title,
+.sf-holding-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-row-note,
+.sf-holding-verdict {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-inactive-note {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--sf-border);
+}
+
+/* -------------------------------- drill ------------------------------- */
+
+.sf-drill {
+  margin-top: 24px;
+}
+
+.sf-drill-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.sf-drill-intro {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.sf-drill-hint {
+  margin: 2px 0 0;
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-muted);
+  max-width: 56ch;
+}
+
+.sf-drill .sf-caption {
+  margin: 12px 0 4px;
+}
+
+.sf-drill-baseline {
+  margin: 0 0 12px;
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+  max-width: 72ch;
+}
+
+/* Static text with a 12px spinner; reduced motion stops it. */
+.sf-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-progress::before,
+.sf-skeleton::before {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--sf-border);
+  border-top-color: var(--sf-muted);
+  border-radius: 50%;
+  animation: sf-spin 800ms linear infinite;
+}
+
+@keyframes sf-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Self-test results: plain hairline rows, no grey header band. */
+.sf-cases {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+}
+
+.sf-cases th {
+  padding: 0 8px 6px 0;
+  border-bottom: 1px solid var(--sf-border);
+  text-align: left;
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-cases td {
+  padding: 8px 8px 8px 0;
+  border-bottom: 1px solid var(--sf-border);
+  vertical-align: top;
+  font: 400 14px/20px var(--sf-sans);
+  overflow-wrap: anywhere;
+}
+
+.sf-cases .sf-num {
+  width: 22%;
+  font-variant-numeric: tabular-nums;
+}
+
+.sf-cases tr.bad .sf-caught { color: var(--sf-breach-text); }
+
+.sf-case-mark {
+  width: 48px;
+  font: 400 12px/20px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-cases tr.bad .sf-case-mark { color: var(--sf-breach-text); }
+
+/* Case ids are code: they name a generated test case, not a rule. */
+.sf-cases:not(.sf-rollup) .sf-case-id {
+  width: 34%;
+  font: 400 12px/20px var(--sf-mono);
+  color: var(--sf-muted);
+}
+
+.sf-case-desc {
+  color: var(--sf-muted);
+}
+
+.sf-cases td.sf-case-desc { font-size: 12px; line-height: 20px; }
+
+/* -------------------------------- footer ------------------------------ */
+
+.sf-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--sf-border);
+  font: 400 12px/16px var(--sf-mono);
+  color: var(--sf-muted);
+  overflow-wrap: anywhere;
+}
+
+/* slop-ok: default-font-only — the panel lives inside Jira: Atlassian Sans cannot be bundled
+   (no bundled web font under the CSP), so the OS UI sans is the host-native choice; mono marks ids and code. */
+p.sf-footer { font-family: var(--sf-sans); }
+
+/* ------------------------------ empty/loading ------------------------- */
+
+.sf-empty {
+  margin: 8px 0 0;
+  max-width: 100%;
+}
+
+.sf-empty-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 8px;
+  font: 600 20px/28px var(--sf-sans);
+}
+
+/* Centred on the first line, not on a two-line title. */
+.sf-empty-title .sf-status {
+  margin-top: 10px;
+}
+
+.sf-empty-body {
+  margin: 0 0 16px;
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-text);
+  max-width: 60ch;
+}
+
+.sf-seed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 60ch;
+}
+
+.sf-empty-note {
+  margin: 0;
+  font: 400 12px/16px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+.sf-empty > .sf-empty-note {
+  margin-top: 16px;
+}
+
+.sf-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 120px;
+  padding: 8px 0;
+}
+
+.sf-skeleton-text {
+  font: 400 14px/20px var(--sf-sans);
+  color: var(--sf-muted);
+}
+
+/* ------------------------------ responsive ---------------------------- */
+
+@media (max-width: 479px) {
+  .sf-panel { padding: 8px; }
+
+  .sf-stripe { margin: -8px -8px 8px; padding: 8px; }
+
+  .sf-submission { flex-direction: column; align-items: stretch; gap: 6px; }
+
+  .sf-select { flex-basis: auto; }
+
+  .sf-btn { width: 100%; }
+
+  .sf-drawer { padding: 12px; }
+
+  /* Inside the drawer the strip needs its width more than its icon. */
+  .sf-drawer .sf-notice { padding: 8px 10px; }
+
+  .sf-drawer .sf-notice > .sf-icon { display: none; }
+
+  .sf-sample-reasons { padding-left: 16px; }
+
+  .sf-drawer-actions .sf-btn { width: 100%; }
+
+  /* Rule id and severity on the first line, the title under them. */
+  .sf-card-sev { order: 1; }
+
+  .sf-card-title { order: 2; flex-basis: 100%; }
+
+  .sf-card-body { padding-left: 0; }
+
+  .sf-drill-head { flex-direction: column; align-items: stretch; }
+
+  .sf-drill-intro { flex: none; }
+
+  .sf-holding-verdict { max-width: 45%; }
+
+  .sf-cases:not(.sf-rollup) .sf-case-id { display: none; }
+}
+
+/* Motion only. Colour scheme is inherited from Jira via the design tokens above; there is
+   deliberately no prefers-color-scheme block, because an OS theme is not the product's theme. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------------------------- Confluence byline ---------------------------- */
+
+/* Kept last: the byline reuses .sf-panel, and this must cancel its padding. */
+.sf-byline-root {
+  padding: 0;
+  font: 400 14px/20px var(--sf-sans);
+}
+
+.sf-byline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.sf-byline .sf-issue {
+  font-size: 14px;
+}
+
+/* Visibility is the [hidden] attribute's job; no display here. */
+.sf-byline-panel {
+  margin-top: 8px;
+  max-width: 420px;
+  border-top: 1px solid var(--sf-border);
+}
+
+/* One grid for the list, so every title starts at the same x whatever the id's length. */
+.sf-byline-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 10px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.sf-byline-item {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+  gap: 2px 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--sf-border);
+}
+
+.sf-byline-item .sf-card-id {
+  justify-self: start;
+  margin-top: 1px;
+}
+
+.sf-byline-item .sf-card-sev {
+  grid-column: 2;
+  line-height: 16px;
+}
+
+.sf-byline-title {
+  min-width: 0;
+  font: 400 14px/20px var(--sf-sans);
+  overflow-wrap: anywhere;
+}
+
+.sf-byline-panel > .sf-empty-note {
+  margin-top: 8px;
+}
+
+.sf-byline-panel > .sf-notice {
+  margin-top: 8px;
+}
+
+.sf-byline-root > .sf-progress,
+.sf-byline-root > .sf-notice {
+  margin: 0;
+}
