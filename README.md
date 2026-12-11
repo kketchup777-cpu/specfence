@@ -1,6 +1,6 @@
 # SpecFence
 
-**[Watch the 3:06 demo →](https://youtu.be/wCd7EojTnsA)**. It is a continuous screen recording made on Dec 10–11, 2026 in our own Jira and Confluence site with Production v4.14.0, with the pointer, clicks and typing as they happened. Loading waits play faster where the on-screen label says so. The narration is a synthetic voice.
+**[Watch the 3:15 demo →](https://youtu.be/2ySTpGWT6QY)**. It is a continuous screen recording made on Dec 11, 2026 in our own Jira and Confluence site with Production v4.15.0, with the pointer, clicks and typing as they happened. Loading waits play faster where the on-screen label says so. The narration is a synthetic voice.
 
 **Checks agent-written code against the decisions your team already wrote down.**
 
@@ -32,8 +32,8 @@ because the app requests the Teamwork Graph scopes. Judge-facing walkthrough:
 | --- | --- |
 | Deterministic core (`src/core/`) | Done. 206 offline tests; `./eval.sh` 19 gates (one, the headless layout render, skips unless `playwright-core` is installed). |
 | Panel wired to a real backend | Done: `@forge/bridge` `invoke('getPanel')` + `view.getContext()`; no static payload. |
-| Fence Line UI + all panel states | Done, with collision-free multi-row breach labels (`v4.14.0`), masked `Jira user` submission labels, and `?state=` renders gated for horizontal overflow at 390/760px. |
-| Forge deployment | **Deployed to production (`v4.14.0`, Runs on Atlassian eligible)**; installed on `specfence-dev` and `one-atlas-vfan` (Jira + Confluence each). The development environment was deliberately uninstalled, so a judge cannot land on a second, differently-versioned copy. |
+| Fence Line UI + all panel states | Done, with collision-free multi-row breach labels (`v4.14.0`), a calm theme-aware restyle on Atlassian design tokens with the fence measured after mount so it draws at full size (`v4.15.0`), masked `Jira user` submission labels, and `?state=` renders gated for horizontal overflow at 390/760px. |
+| Forge deployment | **Deployed to production (`v4.15.0`, Runs on Atlassian eligible)**; installed on `specfence-dev` and `one-atlas-vfan` (Jira + Confluence each). The development environment was deliberately uninstalled, so a judge cannot land on a second, differently-versioned copy. |
 | Jira issue panel on the live site | **Works.** `jira:issuePanel` is not auto-expanded: open **View app actions** under the issue title and add *SpecFence Gate*. On `PAY-2` it reports "10 rules govern this issue". |
 | Live Jira/Confluence reads | **Verified**, with status codes in `forge logs` (`200` on issue, remote-link and page reads). |
 | One-click seeding | **Verified** on specfence-dev: 3 ADR pages, 3 issues, 3 remote links, 1 blocking link. The button states what it will create before the click. |

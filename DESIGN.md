@@ -4,6 +4,8 @@ Owner: Opus-Architect-Judge. Implementer: DeepSeek. Status: spec, not yet built.
 Scope: `src/ui/*` (Jira issue panel + Confluence byline), and the resolver contract they need.
 Nothing here changes the deterministic core (`src/core/*`).
 
+> **Update, v4.15.0 (Dec 11, 2026).** The panel and byline were restyled after this spec was written. The structure in §1–§3 still holds, but the look changed: every colour comes from Atlassian design tokens with light fallbacks and follows the Jira theme (dark mode included); the verdict leads as a sentence with a status dot ("3 breaches · from 3 sources · 13 rules"); fence posts are grey and only broken posts are red; breaches are hairline rows with a neutral mono rule-id chip instead of striped cards; caps labels are gone ("Submission", "From", "Self-test", lowercase severity). The fence is now measured after it is mounted, so it draws at full scale with 12px labels. Where §1–§3 name colours, cards or caps labels, `src/ui/app.css` is the source of truth.
+
 ---
 
 ## 0. What the panel is for
