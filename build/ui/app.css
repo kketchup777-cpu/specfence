@@ -544,6 +544,14 @@ p {
 
 .sf-sample-warn { color: var(--sf-muted); }
 .sf-sample-warn span { color: var(--sf-warn-text); }
+.sf-sample-note { color: var(--sf-muted); font: 400 12px/16px var(--sf-sans); }
+.sf-sample-chip { margin: 0 4px 0 0; }
+
+/* The sample previews are a hairline box, not a filled slab: they describe, they do not warn. */
+.sf-notice.sf-sample-preview {
+  background: transparent;
+  border: 1px solid var(--sf-border);
+}
 
 .sf-drawer-actions {
   display: flex;

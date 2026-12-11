@@ -7019,9 +7019,9 @@ function header(panel) {
   const verdict = report?.verdict ?? null;
   return el("header", { class: "sf-head" }, [
     headLeft(panel.issueKey),
-    // The state word, plain: red only when the change fails. No verdict, no word (a lone dash
-    // read as a missing value).
-    verdict ? el("span", { class: `sf-verdict ${verdict.toLowerCase()}`, text: verdict }) : null
+    // The verdict sentence below (dot + "3 breaches") already says it, so the state word is for
+    // screen readers only: a second, capitalised FAIL in the corner read as the old lozenge.
+    verdict ? el("span", { class: `sf-verdict sf-sr-only ${verdict.toLowerCase()}`, text: verdict }) : null
   ]);
 }
 function headLeft(issueKey) {
@@ -7033,6 +7033,7 @@ function headLeft(issueKey) {
     ]) : null
   ]);
 }
+var VERDICT_WORD = { FAIL: "failed", PASS: "passed", WARN: "passed with warnings" };
 function formatAuthor(author) {
   if (!author) return "unknown";
   if (String(author).startsWith("forge-user:")) return "Jira user";
@@ -7045,7 +7046,7 @@ function submissionBar(panel) {
     (receipt) => el("option", {
       value: receipt.receiptId,
       selected: receipt.receiptId === selected,
-      text: `${formatAuthor(receipt.author)} \xB7 ${relTime(receipt.evaluatedAt)} \xB7 ${receipt.verdict}`
+      text: `${formatAuthor(receipt.author)} \xB7 ${relTime(receipt.evaluatedAt)} \xB7 ${VERDICT_WORD[receipt.verdict] ?? String(receipt.verdict).toLowerCase()}`
     })
   );
   const select = el(
@@ -7163,14 +7164,17 @@ function drawer(panel) {
   ], "sf-sample-preview") : null;
   const samplePreview = state.sample ? notice("neutral", [
     el("span", { class: "sf-sample-title", text: "Sample draft loaded" }),
+    // One sentence and the rule ids as chips. The matched code shows up in the breach rows
+    // after Verify, so the preview does not repeat it as raw regex.
+    el("p", { class: "sf-sample-line" }, [
+      el("span", {
+        text: `${state.sample.files.length} file(s), engineered to break ${state.sample.expectFail.length} rule(s) `
+      }),
+      ...state.sample.expectFail.map((id) => el("span", { class: "sf-chip sf-sample-chip", text: id }))
+    ]),
     el("p", {
-      class: "sf-sample-line",
-      text: `${state.sample.files.length} file(s), engineered to break ${state.sample.expectFail.length} rule(s): ${state.sample.expectFail.join(", ")}.`
-    }),
-    el("ul", { class: "sf-sample-reasons" }, state.sample.reasons.map((reason) => el("li", { text: reason }))),
-    el("p", {
-      class: "sf-sample-line sf-sample-warn",
-      text: "Verifying records a receipt on this issue. It is the same receipt the MCP tool writes, so the chain stays honest \u2014 but it is a real write."
+      class: "sf-sample-line sf-sample-note",
+      text: "Verify records a real receipt on this issue, the same one the MCP tool writes."
     })
   ], "sf-sample-preview") : null;
   return el("section", { class: "sf-drawer" }, [
