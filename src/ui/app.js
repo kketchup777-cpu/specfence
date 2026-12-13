@@ -240,7 +240,7 @@ function renderFence(panel, report, width) {
     reason: '',
     evidence: [],
     citation: inv.source,
-  })), { width });
+  })), { width, breachLabels: false });
 
   const drill = state.drill ? layoutDrill(state.drill.report, layout) : null;
   const LABEL_PX = 7.2;
@@ -281,12 +281,13 @@ function renderFence(panel, report, width) {
   });
   svg.style.minWidth = `${contentWidth}px`;
 
-  // Ground line: runs to the panel edge; the element clips it.
+  // Ground line: ends with the drawing, so a short fence does not trail an empty rule across a
+  // wide panel.
   svg.appendChild(
     svgEl('line', {
       x1: 0,
       y1: layout.groundY,
-      x2: Math.max(contentWidth, width) + 4096,
+      x2: contentWidth,
       y2: layout.groundY,
       class: 'sf-ground',
     }),

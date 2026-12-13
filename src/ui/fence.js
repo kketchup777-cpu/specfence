@@ -105,6 +105,9 @@ function bayKeyOf(check) {
  */
 export function layoutFence(checks, options = {}) {
   const width = options.width ?? 640;
+  // The panel passes `breachLabels: false`: the breach rows under the drawing already name every
+  // broken rule as a chip, so the drawing carries no floating mono ids (design review, Dec 13).
+  const withBreachLabels = options.breachLabels !== false;
   const bays = new Map();
 
   for (const check of checks ?? []) {
@@ -154,9 +157,9 @@ export function layoutFence(checks, options = {}) {
     .flatMap((bay) => bay.posts)
     .filter((check) => check.verdict === 'fail')
     .map((check) => (narrow ? String(check.invariantId).replace(/^INV-/, '') : check.invariantId));
-  const widestLabel = labelled.reduce((max, label) => Math.max(max, label.length), 0);
+  const widestLabel = withBreachLabels ? labelled.reduce((max, label) => Math.max(max, label.length), 0) : 0;
   // Half the widest 12px mono label must fit to the left of the first post centre.
-  const padLeft = Math.ceil((widestLabel * LABEL_CHAR_PX) / 2) + postWidth + 4;
+  const padLeft = withBreachLabels ? Math.ceil((widestLabel * LABEL_CHAR_PX) / 2) + postWidth + 4 : 2;
 
   /**
    * First pass: place bays and posts horizontally so we can pack breach labels without collision.
@@ -231,7 +234,7 @@ export function layoutFence(checks, options = {}) {
       ...placed.map((bay) => Math.max(bay.x1, bay.labelRight)),
       ...placed.flatMap((bay) =>
         bay.posts
-          .filter((post) => post.snapped)
+          .filter((post) => post.snapped && withBreachLabels)
           .map((post) => post.x + post.width / 2 + (post.label.length * LABEL_CHAR_PX + LABEL_PAD_PX) / 2 + 6),
       ),
     );
@@ -251,7 +254,7 @@ export function layoutFence(checks, options = {}) {
 
   for (const bay of prelimBays) {
     for (const post of bay.posts) {
-      if (!post.snapped) continue;
+      if (!post.snapped || !withBreachLabels) continue;
       const cx = post.x + post.width / 2;
       const boxW = Math.ceil(post.label.length * LABEL_CHAR_PX) + LABEL_PAD_PX;
       const left = cx - boxW / 2;
@@ -275,7 +278,7 @@ export function layoutFence(checks, options = {}) {
   }
 
   const labelRows = rowRightEdges.length;
-  const labelHeight = labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 12);
+  const labelHeight = !withBreachLabels ? 10 : labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 12);
   const groundY = labelHeight + POST_HEIGHT.blocker + 8;
 
   const laidOutBays = prelimBays.map((bay) => ({

@@ -92,6 +92,7 @@ function bayKeyOf(check) {
 }
 function layoutFence(checks, options = {}) {
   const width = options.width ?? 640;
+  const withBreachLabels = options.breachLabels !== false;
   const bays = /* @__PURE__ */ new Map();
   for (const check of checks ?? []) {
     const key = bayKeyOf(check);
@@ -119,8 +120,8 @@ function layoutFence(checks, options = {}) {
   const postGap = narrow ? 7 : mid ? 12 : POST_GAP;
   const bayGap = narrow ? 14 : BAY_GAP;
   const labelled = [...bays.values()].flatMap((bay) => bay.posts).filter((check) => check.verdict === "fail").map((check) => narrow ? String(check.invariantId).replace(/^INV-/, "") : check.invariantId);
-  const widestLabel = labelled.reduce((max, label) => Math.max(max, label.length), 0);
-  const padLeft = Math.ceil(widestLabel * LABEL_CHAR_PX / 2) + postWidth + 4;
+  const widestLabel = withBreachLabels ? labelled.reduce((max, label) => Math.max(max, label.length), 0) : 0;
+  const padLeft = withBreachLabels ? Math.ceil(widestLabel * LABEL_CHAR_PX / 2) + postWidth + 4 : 2;
   const placeBays = (spread) => {
     let cursor2 = padLeft;
     const placed = ordered.map((bay, bayIndex) => {
@@ -178,7 +179,7 @@ function layoutFence(checks, options = {}) {
       0,
       ...placed.map((bay) => Math.max(bay.x1, bay.labelRight)),
       ...placed.flatMap(
-        (bay) => bay.posts.filter((post) => post.snapped).map((post) => post.x + post.width / 2 + (post.label.length * LABEL_CHAR_PX + LABEL_PAD_PX) / 2 + 6)
+        (bay) => bay.posts.filter((post) => post.snapped && withBreachLabels).map((post) => post.x + post.width / 2 + (post.label.length * LABEL_CHAR_PX + LABEL_PAD_PX) / 2 + 6)
       )
     );
     return { placed, cursor: cursor2, right };
@@ -193,7 +194,7 @@ function layoutFence(checks, options = {}) {
   let maxLabelRight = 0;
   for (const bay of prelimBays) {
     for (const post of bay.posts) {
-      if (!post.snapped) continue;
+      if (!post.snapped || !withBreachLabels) continue;
       const cx = post.x + post.width / 2;
       const boxW = Math.ceil(post.label.length * LABEL_CHAR_PX) + LABEL_PAD_PX;
       const left = cx - boxW / 2;
@@ -216,7 +217,7 @@ function layoutFence(checks, options = {}) {
     }
   }
   const labelRows = rowRightEdges.length;
-  const labelHeight = labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 12);
+  const labelHeight = !withBreachLabels ? 10 : labelRows === 0 ? 18 : Math.max(18, labelRows * LABEL_ROW_STEP + 12);
   const groundY = labelHeight + POST_HEIGHT.blocker + 8;
   const laidOutBays = prelimBays.map((bay) => ({
     ...bay,
@@ -575,7 +576,7 @@ function renderFence(panel, report, width) {
     reason: "",
     evidence: [],
     citation: inv.source
-  })), { width });
+  })), { width, breachLabels: false });
   const drill = state.drill ? layoutDrill(state.drill.report, layout) : null;
   const LABEL_PX = 7.2;
   const drillRight = drill ? Math.max(
@@ -611,7 +612,7 @@ function renderFence(panel, report, width) {
     svgEl("line", {
       x1: 0,
       y1: layout.groundY,
-      x2: Math.max(contentWidth, width) + 4096,
+      x2: contentWidth,
       y2: layout.groundY,
       class: "sf-ground"
     })

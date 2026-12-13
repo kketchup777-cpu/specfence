@@ -376,3 +376,20 @@ test('dense multi-bay breach labels never overlap or clip out of bounds', () => 
     }
   }
 });
+
+test('the panel draws no floating rule ids: breachLabels:false keeps posts, bays and counts, drops the labels', async () => {
+  const { draft } = await sampleReports();
+  for (const width of [760, 390, 262]) {
+    const plain = layoutFence(draft.checks, { width, breachLabels: false });
+    const labelled = layoutFence(draft.checks, { width });
+    assert.equal(plain.breachLabels.length, 0);
+    assert.deepEqual(plain.counts, labelled.counts);
+    assert.equal(plain.posts.length, labelled.posts.length);
+    assert.equal(plain.broken.length, labelled.broken.length);
+    assert.deepEqual(plain.bayLabels.map((b) => b.text), labelled.bayLabels.map((b) => b.text));
+    // Without label rows above the posts, the drawing is no taller than the labelled one.
+    assert.ok(plain.groundY <= labelled.groundY, `groundY ${plain.groundY} > ${labelled.groundY} at width=${width}`);
+  }
+  const app = readFileSync(join(repoRoot, 'src', 'ui', 'app.js'), 'utf8');
+  assert.match(app, /breachLabels: false/);
+});
