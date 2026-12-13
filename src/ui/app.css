@@ -962,9 +962,8 @@ p {
   overflow-wrap: anywhere;
 }
 
-/* slop-ok: default-font-only — the panel lives inside Jira: Atlassian Sans cannot be bundled
-   (no bundled web font under the CSP), so the OS UI sans is the host-native choice; mono marks ids and code. */
-p.sf-footer { font-family: var(--sf-sans); }
+/* The panel lives inside Jira: Atlassian Sans cannot be bundled (no web font under the CSP), so the OS UI sans is the host-native choice; mono marks ids and code. */
+p.sf-footer { font-family: var(--sf-sans); } /* slop-ok: default-font-only — OS UI sans inside Jira; Atlassian Sans cannot be bundled under the Forge CSP and zero egress */
 
 /* ------------------------------ empty/loading ------------------------- */
 

@@ -110,9 +110,11 @@ async function main() {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SpecFence</title>
+    <meta name="description" content="SpecFence checks a change on this Jira issue against the rules compiled from its linked Confluence decision records, issues and goals." />
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
+    <h1 class="sf-sr-only">SpecFence: rules and verdict for this issue</h1>
     <div id="root"><p class="sf-boot">Loading SpecFence…</p></div>
     <script type="module" src="app.js"></script>
   </body>
@@ -135,9 +137,11 @@ async function main() {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SpecFence rules</title>
+    <meta name="description" content="The SpecFence rules this Confluence page defines, and where the governed issue's other rules come from." />
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
+    <h1 class="sf-sr-only">SpecFence rules on this page</h1>
     <div id="root"><p class="sf-boot">Reading the rules on this page…</p></div>
     <script type="module" src="app.js"></script>
   </body>
