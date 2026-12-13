@@ -266,6 +266,10 @@ on the site, through the product surfaces.
 compiled and the panel says so rather than silently omitting them — Confluence and Jira rules still
 work. A brand-new site with no Confluence space gets the empty state, which is the honest answer.
 
+## Devpost gallery (Dec 13, 2026)
+
+Five frames from the English v4.18.0 recording: the nine breaches, the three rule sources, the two remaining prerequisites, the 17/17 self-test and the five rules in Confluence. Production v4.19.0 also matches the byline background to the Confluence popup in dark mode.
+
 ## Video
 
 YouTube (public, 3:04): https://youtu.be/uHAwyJOE36s. This is a continuous screen recording on specfence-dev.atlassian.net with Production v4.18.0 and Kokoro v1.0 narration: the empty state, Load sample workspace, opening the new issue from Jira search, the Gate panel compiling 10 rules, a FAIL with 9 breaches, a hand edit of the diff (8 breaches), a compliant fix blocked by open prerequisites (2 breaches), the 17/17 self-test and the Confluence byline. Loading waits are sped up with an on-screen label. On Dec 13, 2026 it replaced `0vfGrsSklRE` (the same walkthrough on v4.16.0, whose rule diagram still floated mono rule ids above the posts), which on Dec 11, 2026 replaced `2ySTpGWT6QY` (the same walkthrough on v4.15.0, the first restyle pass), which had replaced `wCd7EojTnsA`, the same walkthrough recorded on v4.14.0 before the UI restyle (Atlassian design tokens, dark mode, breach rows, full-size rule diagram). That one replaced `GxvZNi28mEA` (frame-composited with caption bands) earlier on Dec 11, after a Devpost moderator (Keri Kramer) said the video looked like slides or screenshots; that one had replaced `yD_r09cuI6M` (a hook plus captures) on Dec 10.
@@ -299,7 +303,7 @@ and UX decisions, and every acceptance decision were the entrant's.
 The agents ran inside a coding harness with terminal access and committed under the entrant's own
 git identity, so `git log` shows a single author (`kketchup777-cpu`) for code the table above
 describes. No model was fine-tuned, and no training on customer data took place. Everything the agents produced is readable in this repository and is
-checked by the deterministic gates in `./eval.sh` (build, 206 tests, sabotage, controls, determinism,
+checked by the deterministic gates in `./eval.sh` (build, 210 tests, sabotage, controls, determinism,
 receipts, egress, licence allow-list).
 
 **The app itself calls no LLM.** Rules are compiled and evaluated in plain TypeScript inside Forge
@@ -312,7 +316,7 @@ shipped code; `scripts/check-no-egress.ts` fails the build if one appears. See `
 
 | # | Claim used above | Evidence | Status |
 | --- | --- | --- | --- |
-| 1 | 206 tests; 19 eval gates, one of which skips without `playwright-core` | `npm test`, `./eval.sh` on this commit. `eval.sh` prints a skip in yellow and counts it as skipped, not passed | ✅ |
+| 1 | 210 tests; 19 eval gates, one of which skips without `playwright-core` | `npm test`, `./eval.sh` on this commit. `eval.sh` prints a skip in yellow and counts it as skipped, not passed | ✅ |
 | 2 | Every injected violation caught, 0 false passes, 3/3 controls | `Run self-test` on live PAY-2: "17 of 17 caught · 0 false passes · 3/3 controls clean", plus a per-rule table | ✅ live |
 | 3 | Deterministic verdicts | `scripts/check-determinism.ts` | ✅ offline |
 | 4 | No external egress | `scripts/check-no-egress.ts`, manifest lint; Forge reports the app eligible for *Runs on Atlassian* | ✅ |
