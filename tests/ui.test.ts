@@ -282,6 +282,13 @@ test('the byline asset exists so the manifest resource resolves', () => {
   assert.ok(existsSync(join(repoRoot, 'build', 'byline', 'index.html')));
 });
 
+test('the byline sits on the popup overlay surface, not the page surface (dark mode)', () => {
+  const html = readFileSync(join(repoRoot, 'build', 'byline', 'index.html'), 'utf8');
+  const css = readFileSync(join(repoRoot, 'build', 'byline', 'app.css'), 'utf8');
+  assert.match(html, /<body class="sf-byline-doc">/);
+  assert.match(css, /body\.sf-byline-doc\s*\{\s*background:\s*var\(--ds-surface-overlay,\s*#ffffff\)/);
+});
+
 test('the fence renders inside the container at narrow widths without overflow', async () => {
   const { draft } = await sampleReports();
   const wide = layoutFence(draft.checks, { width: 760 });

@@ -73,6 +73,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The Confluence byline renders inside a popup, which sits on the overlay surface; a page-surface body
+   showed as a darker box inside the popup in dark mode. */
+body.sf-byline-doc {
+  background: var(--ds-surface-overlay, #ffffff);
+}
+
 #root {
   max-width: 100%;
 }
